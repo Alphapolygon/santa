@@ -9,7 +9,7 @@ export const weapons = [
   { name: 'Jingle Gun', delay: 0.17, count: 1, damage: 22, speed: 52, spread: 0.009, tint: 0xffae38 },
   { name: 'Yuleshot', delay: 0.72, count: 9, damage: 15, speed: 46, spread: 0.135, tint: 0xff6c28 },
 ]
-const loot = { h: '+25 health', b: '+50 armor', a: '+30 rounds', k: 'Star key', w: 'Yuleshot' }
+const loot = { h: '+25 health', b: '+50 armor', a: '+30 rounds', k: 'Star key', m: 'Moon key', w: 'Yuleshot' }
 const ease = (a, b, dt) => a + (b - a) * (1 - Math.exp(-dt * 20))
 
 export class Game {
@@ -46,6 +46,7 @@ export class Game {
       bob: 0,
       height: 1.36,
       key: false,
+      moon: false,
       gun: false,
     }
     this.cool = this.hit = this.hurt = this.kick = this.notice = 0
@@ -184,9 +185,8 @@ export class Game {
     for (const deck of this.balconies) if (y <= deck.y && y >= deck.y - 0.48 && deck.contains(x, z)) return true
     return false
   }
-  visible(a, b) {
-    const y = this.ground(a) + 1,
-      rise = this.ground(b) + 1 - y
+  visible(a, b, y = this.ground(a) + 1, end = this.ground(b) + 1) {
+    const rise = end - y
     const n = Math.ceil(Math.max(distance(a, b), Math.abs(rise)) / 0.24)
     for (let i = 1; i < n; i++) {
       const x = a.x + ((b.x - a.x) * i) / n,
@@ -229,6 +229,9 @@ export class Game {
           p.ammo = Math.min(250, p.ammo + 30)
           p.shells += 4
           break
+        case 'm':
+          p.moon = true
+          break
         case 'k':
           p.key = true
           break
@@ -267,6 +270,12 @@ export class Game {
     }
   }
 
+  get missingKey() {
+    if (!this.player.key) return 'STAR KEY'
+    if (this.level.moonLock && !this.player.moon) return 'MOON KEY'
+    return null
+  }
+
   use() {
     const call = this.platformAction()
     if (call) {
@@ -279,7 +288,7 @@ export class Game {
     for (const d of this.doors) {
       if (d.active || distance(p, d) > 3.2) continue
       if (d.type === 'S' && this.touchedWall() !== d) continue
-      if (d.type === 'G' && !p.key) return this.say('Find the star key')
+      if (d.type === 'G' && this.missingKey) return this.say('FIND THE ' + this.missingKey)
       this.sound(p, 'gate', d, 0.6)
       d.active = true
       if (d.type === 'S') {
@@ -322,6 +331,17 @@ export class Game {
     // Classic vertical aim assist when looking close to the horizon.
     let slope = Math.tan(p.pitch),
       nearest = Infinity
+    // A parcel in the crosshair wins over a more distant balcony guard.
+    // Aim assist must not pull a deliberate shot away from an explosive.
+    for (const box of this.parcels) {
+      if (box.dead) continue
+      const dx = box.x - p.x,
+        dz = box.z - p.z
+      const along = dx * Math.sin(p.yaw) - dz * Math.cos(p.yaw)
+      if (along <= 0 || Math.abs(dx * Math.cos(p.yaw) + dz * Math.sin(p.yaw)) > box.radius) continue
+      const h = p.eye + p.height + slope * along - this.ground(box)
+      if (h >= 0 && h <= box.height && this.visible(p, box)) nearest = Math.min(nearest, along)
+    }
     for (const e of this.units) {
       const d = distance(p, e)
       if (e.dead || d > nearest) continue

@@ -516,6 +516,7 @@ export function blackChoir() {
   const { room, steps, fill, put, finish } = plan(39, 33, {
     name: 'Black Choir',
     theme: 'choir',
+    moonLock: true,
     aisle: 19,
     vaults: [
       [19, 23],
@@ -606,6 +607,7 @@ export function blackChoir() {
     [28, 21, 'a'],
     [34, 21, 'h'],
     [30, 8, 'D'],
+    [31, 5, 'm'],
     [33, 6, 'n'],
     [35, 4, 'b'],
     [29, 5, 'X'],

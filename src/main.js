@@ -2,7 +2,8 @@ import { options, optionKey, optionPoint } from './options.js'
 import { reveal, automap } from './map.js'
 import { prepareAudio, startAudio, toggleMute, playEffect, setVolume } from './audio.js'
 import * as T from '../vendor/three.webgpu.min.js'
-import { Campaign } from './campaign.js'
+import { Campaign, nextFloor } from './campaign.js'
+import { savedFloor, storeFloor } from './checkpoint.js'
 import { clamp } from './game.js'
 import { makeView } from './view.js'
 import { drawHud } from './hud.js'
@@ -16,7 +17,7 @@ await renderer.init()
 console.info(renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2')
 prepareAudio()
 setVolume(options.volume)
-const campaign = new Campaign(playEffect)
+const campaign = new Campaign(playEffect, savedFloor())
 let game = campaign.enter()
 let view = makeView(game)
 const touch = touchControls(hud, () => game, {
@@ -49,15 +50,16 @@ function pause() {
   if (game.mode === 'play') game.mode = 'paused'
   if (document.pointerLockElement) document.exitPointerLock()
 }
-function start(finger = false) {
+function start(finger = false, fresh = false) {
   if (game.mode === 'riding') return
   touch.clear()
   touch.enabled = finger
-  if (game.mode === 'dead' || game.mode === 'won') {
+  if (fresh || game.mode === 'dead' || game.mode === 'won') {
     keys.clear()
     shooting = tap = dragging = false
     view.dispose()
-    game = campaign.after(game)
+    if (fresh) campaign.reset()
+    game = fresh ? campaign.enter() : campaign.after(game)
     view = makeView(game)
     game.say(game.level.name)
     previous = performance.now()
@@ -80,6 +82,7 @@ window.addEventListener('keydown', (e) => {
     )
   )
     e.preventDefault()
+  if (game.mode === 'paused' && e.code === 'Tab') return keys.add(e.code)
   if (game.mode === 'paused' && optionKey(e.code)) {
     setVolume(options.volume)
     return
@@ -93,6 +96,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyM') return game.say(toggleMute() ? 'Sound on' : 'Muted')
   if (e.code === 'Escape' || (e.code === 'KeyP' && game.mode === 'play')) return pause()
   if (game.mode !== 'play') {
+    if (game.mode === 'ready' && game.stage && e.code === 'KeyN') return start(false, true)
     if (e.code === 'Enter' || e.code === 'KeyP') start()
     return
   }
@@ -106,6 +110,7 @@ window.addEventListener('keydown', (e) => {
 })
 window.addEventListener('keyup', (e) => keys.delete(e.code))
 function menu(x, y, finger = false) {
+  if (game.mode === 'ready' && game.stage && Math.abs(x) <= 80 && y > 195 && y < 231) return start(finger, true)
   if (game.mode === 'paused') {
     if (optionPoint(x, y)) {
       setVolume(options.volume)
@@ -170,6 +175,7 @@ renderer.setAnimationLoop((ms) => {
     tap = false
     bank -= step
   }
+  if (game.mode === 'won' && game.saved === undefined) game.saved = storeFloor(nextFloor(game))
   const time = ms * 0.001
   view.update(time, hud.width / hud.height)
   renderer.render(view.scene, view.camera)
@@ -177,6 +183,6 @@ renderer.setAnimationLoop((ms) => {
   touch.draw(g)
   document.getElementById('status').hidden = true
   reveal(game)
-  if ((keys.has('Tab') || touch.held('MAP')) && game.mode === 'play') automap(g, game, time)
+  if ((keys.has('Tab') || touch.held('MAP')) && ['play', 'paused'].includes(game.mode)) automap(g, game, time)
   if ((game.mode === 'dead' || game.mode === 'won') && document.pointerLockElement) document.exitPointerLock()
 })

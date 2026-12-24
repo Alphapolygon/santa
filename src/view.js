@@ -161,6 +161,9 @@ export function makeView(game) {
     )
 
     for (const e of game.units) {
+      // A defeated monster no longer blocks Santa. Avoid walking through
+      // the billboard as a full-screen cutout on the last death frame.
+      e.obj.visible = !e.dead || Math.hypot(p.x - e.x, p.z - e.z) > 0.68 || !!e.deck
       e.obj.animate(t)
       e.obj.position.y += game.ground(e)
     }

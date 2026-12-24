@@ -1,7 +1,9 @@
+import { liftSigns } from './signs.js'
+import { garlands } from './garlands.js'
 import { chandeliers } from './chandeliers.js'
 import { buildBalconies } from './balconies.js'
 import { options } from './options.js'
-import { vault } from './vault.js'
+import { vault, isWindow } from './vault.js'
 import { foundry } from './foundry.js'
 import * as T from '../vendor/three.webgpu.min.js'
 import { RISERS } from './sectors.js'
@@ -120,7 +122,7 @@ export function dungeon(scene, game) {
         if (around.length) {
           const bottom = Math.min(...around.map((z) => Math.min(z.base, z.top)))
           const top = Math.max(...around.map((z) => z.roof))
-          const glass = ice && ((i + j) % 3 !== 1 || j === 16 || j === 10)
+          const glass = ice && isWindow(i, j)
           const material = ch === 'F' ? 'furnace' : forge ? 'iron' : glass ? 'glass' : 'wall'
           if (glass)
             for (const [u, v] of neighbors)
@@ -218,7 +220,7 @@ export function dungeon(scene, game) {
           v ? 0.2 : TILE,
         )
       }
-      if (ch === 'L' || ch === 'k' || ch === 'w') lamp(i, j, true)
+      if (ch === 'L' || ch === 'k' || ch === 'm' || ch === 'w') lamp(i, j, true)
       if (ch === 'G') for (const s of [-1, 1]) lamp(i + s * 0.98, j + 0.62)
       if (ch === 'T') lamp(i, j)
       if (ch === 'h') lamp(i, j)
@@ -274,6 +276,8 @@ export function dungeon(scene, game) {
     lamp(lift.i, lift.j, true)
   }
   buildBalconies(game, block, lamps)
+  garlands(scene, game)
+  const signs = liftSigns(scene, game, block)
   const candles = chandeliers(scene, game, lamps)
   const field = lightField(game, lamps)
   for (const lift of game.platforms) {
@@ -312,7 +316,7 @@ export function dungeon(scene, game) {
         d.type === 'S'
           ? forge
             ? 'iron'
-            : ice && ((d.i + d.j) % 3 !== 1 || d.j === 16 || d.j === 10)
+            : ice && isWindow(d.i, d.j)
               ? 'glass'
               : 'wall'
           : ice
@@ -354,12 +358,17 @@ export function dungeon(scene, game) {
       l.deck.position.set(l.x, l.height - 0.1, l.z)
       l.sides.position.set(l.x, l.height - 0.2 - l.upper * 0.5, l.z)
     }
+    signs(t)
     candles?.(t)
     animate?.(t)
     field.update(t)
     field.kick.value = options.dim ? 0 : game.kick ** 3
     for (const l of lamps)
       if (l.o) {
+        // Skip fully fogged sconces in remote wings of the larger maps.
+        const far = (game.player.x - l.o.position.x) ** 2 + (game.player.z - l.o.position.z) ** 2 > 60 * 60
+        l.o.visible = l.halo.visible = !far
+        if (far) continue
         l.o.material.map = flames[+l.cold][Math.floor(t * 13 + l.u * 7) % 6]
         l.halo.scale.setScalar(2.6 + 0.16 * Math.sin(t * 9 + l.u))
       }

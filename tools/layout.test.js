@@ -87,3 +87,24 @@ test('all sixteen secret doors can be opened from a reachable face, and only by 
   }
   assert.equal(found, 16)
 })
+test('Black Choir accepts the two keys in either order and keeps the gate shut with just one', () => {
+  for (const order of ['km', 'mk']) {
+    const g = new Game(levels.findIndex((l) => l.moonLock))
+    const gate = g.doors.find((d) => d.type === 'G')
+    const reachable = explore(g, false)
+    for (const type of order) {
+      const key = g.loot.find((l) => l.type === type)
+      assert.ok(reachable.has(cell(key.x) + ',' + cell(key.z)))
+      Object.assign(g.player, { x: key.x, z: key.z })
+      g.collect()
+      Object.assign(g.player, { x: gate.x, z: gate.z + 2 })
+      g.use()
+      if (type === order[0]) {
+        assert.ok(!gate.active)
+        assert.equal(g.missingKey, type === 'm' ? 'STAR KEY' : 'MOON KEY')
+      }
+    }
+    assert.equal(g.missingKey, null)
+    assert.ok(gate.active)
+  }
+})

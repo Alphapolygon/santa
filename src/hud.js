@@ -159,7 +159,7 @@ export function drawHud(g, game, t, touch = false) {
       g.restore()
     }
     const nearby = game.doors.find((d) => d.type === 'G' && !d.active && Math.hypot(d.x - p.x, d.z - p.z) < 3.2)
-    let prompt = nearby ? (p.key ? '[E] UNLOCK GATE' : 'STAR KEY NEEDED') : ''
+    let prompt = nearby ? (game.missingKey ? game.missingKey + ' NEEDED' : '[E] UNLOCK GATE') : ''
     if (Math.hypot(p.x - game.lift.x, p.z - game.lift.z) < 1.55) prompt = '[E] USE LIFT'
     const lift = game.platformAction()
     if (lift) prompt = (['MOVING', 'STEP ON LIFT'].includes(lift.action) ? '' : '[E] ') + lift.action
@@ -170,6 +170,8 @@ export function drawHud(g, game, t, touch = false) {
     }
     if (p.key && !game.doors.some((d) => d.type === 'G' && d.active))
       letters(g, 'STAR KEY', w - (touch ? 112 : 44), 18, gold)
+    if (p.moon && !game.doors.some((d) => d.type === 'G' && d.active))
+      letters(g, 'MOON KEY', w - (touch ? 112 : 44), 30, '#a5eaff')
     const boss = game.boss
     if (boss?.alert && !boss.dead) {
       const size = Math.min(w - 32, 226)
@@ -191,6 +193,10 @@ export function drawHud(g, game, t, touch = false) {
   if (mode === 'ready') {
     const width = Math.min(w - 8, logo.width)
     g.drawImage(logo, x - Math.floor(width / 2), 13, width, Math.round((logo.height * width) / logo.width))
+    if (game.stage) {
+      panel(g, x, 202, 148, 23)
+      center(touch ? 'NEW GAME' : 'NEW GAME  [N]', 210, gold, 1, 1, 2)
+    }
     center(String(game.stage + 1).padStart(2, '0') + '   /   ' + game.level.name, 110, ivory, 1, 1, 2)
   } else {
     rect('#0f091a7d', 0, 0, w, 310)
@@ -225,12 +231,13 @@ export function drawHud(g, game, t, touch = false) {
       } else {
         center('NEXT FLOOR', 155, ramp.gold, 1, 1, 2)
         center(game.nextName, 175, ramp.ivory, 2, 1, 2)
+        if (game.saved) center('CHECKPOINT SAVED', 204, gold, 1, 0, 2)
       }
     }
     if (mode === 'paused') optionsPanel(g, touch)
   }
   const action = {
-    ready: touch ? 'TAP TO PLAY' : 'CLICK TO PLAY',
+    ready: game.stage ? 'CONTINUE' : touch ? 'TAP TO PLAY' : 'CLICK TO PLAY',
     paused: 'RESUME',
     dead: 'TRY AGAIN',
     won: game.hasNext ? 'NEXT LEVEL' : 'PLAY AGAIN',

@@ -106,3 +106,24 @@ test('sparse fluence matches half the numerical energy derivative on a 3D slice'
   const derivative = (pairEnergy(eps) - pairEnergy(-eps)) / (2 * eps)
   close(fluence(size, op, lamps, 4)[p], derivative / 2)
 })
+test('every balcony intercepts a vertical ray even between voxel centres', () => {
+  for (let stage = 0; stage < 8; stage++) {
+    const g = new Game(stage)
+    const {
+      size: [w, h],
+      minY,
+      pitch,
+      data,
+    } = bakeVolume(g, [])
+    for (const deck of g.balconies) {
+      const center = deck.point(0, 0)
+      const x = Math.floor((center.x + TILE / 2) / pitch)
+      const z = Math.floor((center.z + TILE / 2) / pitch)
+      const y = Math.floor((deck.y - 0.24 - minY) / pitch)
+      const open = (layer) => data[(x + w * (layer + h * z)) * 4 + 2]
+      assert.equal(open(y), 0, g.level.name)
+      assert.equal(open(y - 1), 255, g.level.name)
+      assert.equal(open(y + 1), 255, g.level.name)
+    }
+  }
+})

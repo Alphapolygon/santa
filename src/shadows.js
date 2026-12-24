@@ -37,6 +37,7 @@ export function castShadows(game, lamps) {
     shade = shade.mul(float(1).sub(mask.mul(strength).mul(coverage).mul(falloff)))
   })
   const sources = lamps.map((l) => ({ x: l.u * TILE, z: l.v * TILE, y: l.y, power: l.power ?? 1 }))
+  const keyLights = new WeakMap()
   function update(time) {
     const player = game.player
     const score = (o) => {
@@ -68,19 +69,34 @@ export function castShadows(game, lamps) {
       let x = 0.55,
         z = -0.83,
         y = 3
-      const choose = (sx, sy, sz, power) => {
+      const choose = (source, power) => {
+        const { x: sx, y: sy, z: sz } = source
         const dx = e.x - sx,
           dz = e.z - sz
         const s = power / (1 + dx * dx + dz * dz + (sy - floor - 1) ** 2)
-        if (s < best || dx * dx + dz * dz < 0.04) return
+        if (s < best || dx * dx + dz * dz < 0.04 || dx * dx + dz * dz > 196) return
+        if (!game.visible(e, source, floor + e.height * 0.56, sy)) return
         best = s
         x = dx
         z = dz
         y = sy - floor
       }
-      for (const light of sources) choose(light.x, light.y, light.z, light.power)
-      for (const b of active) choose(b.x, b.y, b.z, b.blastAt === undefined ? 2.3 : 12)
-      if (!options.dim && game.kick > 0) choose(player.x, player.eye + 1.4, player.z, 14 * game.kick ** 3)
+      // Re-evaluate the stationary lights at 10 Hz. Moving lights still get
+      // a fresh visibility ray every frame, including across moving doors.
+      let key = keyLights.get(e)
+      if (!key || game.time >= key.until) {
+        let lamp = null
+        for (const light of sources) {
+          const previous = best
+          choose(light, light.power)
+          if (best > previous) lamp = light
+        }
+        key = { lamp, until: game.time + 0.1 }
+        keyLights.set(e, key)
+      } else if (key.lamp) choose(key.lamp, key.lamp.power)
+      for (const b of active) choose(b, b.blastAt === undefined ? 2.3 : 12)
+      if (!options.dim && game.kick > 0)
+        choose({ x: player.x, y: player.eye + 1.4, z: player.z }, 14 * game.kick ** 3)
       const dist = Math.hypot(x, z)
       const wobble = Math.sin(time * 6 + e.seed) * 0.023
       // Regularise very low light sources so shadows have a finite reach.
@@ -91,7 +107,7 @@ export function castShadows(game, lamps) {
         Math.max(y, e.height * 0.82) / Math.max(dist, 1.3) + wobble,
         1 / Math.max(1.3, dist),
       )
-      slot.strength.value = Math.min(0.81, 0.47 + best * 2.7) * Math.max(0, 1 - e.dead / 0.36)
+      slot.strength.value = Math.min(0.81, best * 19) * Math.max(0, 1 - e.dead / 0.36)
     }
   }
   return { shade: shade.max(0.13), update, dispose: () => atlas.dispose() }

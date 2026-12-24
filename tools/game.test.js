@@ -193,3 +193,27 @@ test('balcony archers fire downhill, while their platform stops low shots and pr
     assert.equal(g.shots.length, 1)
   }
 })
+test('light rays respect both sides of a gallery and the moving gate height', () => {
+  const g = new Game()
+  const deck = g.balconies[0],
+    center = deck.point(0, 0)
+  const lower = g.floor(center.x, center.z) + 1
+  assert.equal(g.visible(center, center, lower, deck.y + 0.9), false)
+  assert.equal(g.visible(center, center, lower, deck.y - 0.8), true)
+  const gate = g.doors.find((d) => d.type === 'G')
+  const a = { x: gate.x, z: gate.z - TILE },
+    b = { x: gate.x, z: gate.z + TILE }
+  const base = g.ground(gate)
+  assert.equal(g.visible(a, b, base + 1, base + 1), false)
+  gate.open = 0.5
+  assert.equal(g.visible(a, b, base + 1, base + 1), true)
+  assert.equal(g.visible(a, b, base + 3, base + 3), false)
+})
+test('vertical aim assist respects a parcel in front of a balcony shooter', () => {
+  const g = new Game()
+  g.player.yaw = -Math.PI / 4
+  g.fire()
+  assert.ok(Math.abs(g.shots[0].vy) < 0.25) // Allow the hand cannon's small random spread.
+  run(g, 0.3, {})
+  assert.ok(g.parcels.some((box) => box.dead))
+})

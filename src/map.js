@@ -1,5 +1,5 @@
 import { letters } from './type.js'
-import { TILE } from './levels.js'
+import { TILE, levels } from './levels.js'
 import { cell } from './sectors.js'
 
 export function reveal(game) {
@@ -17,24 +17,84 @@ export function reveal(game) {
     }
 }
 
+const hints = [
+  ['EAST CHAPEL', 'CENTRAL HALL'],
+  ['WEST FREIGHT LIFT', 'NORTH OF THE FURNACES'],
+  ['EAST AISLE', 'WEST STAIRCASE'],
+  ['WEST TOWER LIFT', 'SOUTHEAST CORRIDOR'],
+  ['UPPER CATWALK', 'EAST CATWALK'],
+  ['NORTHWEST CHAPEL', 'SOUTHWEST STAIRS'],
+  ['WEST ORGAN LOFT', 'NORTH SANCTUARY'],
+  ['EAST BATTERY', 'NORTH DIAL'],
+]
+
 export function automap(g, game, t) {
   const p = game.player
   const w = g.canvas.width,
     mid = Math.floor(w / 2)
   const rows = game.level.map.length,
     cols = game.level.map[0].length
-  const unit = Math.max(2, Math.floor(Math.min(218 / rows, (w - 32) / cols)))
-  const left = mid - Math.floor((cols * unit) / 2),
-    top = 152 - Math.floor((rows * unit) / 2)
-  const size = Math.max(268, cols * unit + 24)
+  const full = w >= 448
+  const side = full ? 118 : 0
+  const size = Math.min(w - 20, 454)
+  const mapW = size - side
+  const unit = Math.max(3, Math.floor(Math.min(218 / rows, (mapW - 12) / cols)))
+  const l = mid - Math.floor(size / 2),
+    r = l + size
+  const left = l + Math.floor((mapW - cols * unit) / 2),
+    top = 150 - Math.floor((rows * unit) / 2)
   const rect = (color, x, y, a, b) => {
     g.fillStyle = color
     g.fillRect(x, y, a, b)
   }
-  rect('#090a16e9', mid - size / 2, 13, size, 276)
-  rect('#dc9748', mid - size / 2, 13, size, 1)
-  rect('#ae6447', mid - size / 2, 288, size, 1)
-  letters(g, game.level.name, mid, 24, '#ffde81', 1, 1, 3)
+  const gold = '#ffd274',
+    ivory = '#ffefd6'
+  const pad = (n) => String(n).padStart(2, '0')
+  rect('#100b18f5', l - 3, 8, size + 6, 287)
+  rect('#402133', l, 10, size, 26)
+  rect('#82482f', l, 10, size, 2)
+  rect('#bc804e', l, 35, size, 1)
+  rect('#bc804e', l, 264, size, 1)
+  rect('#db8749', l, 292, size, 1)
+  letters(g, pad(game.stage + 1) + ' / ' + pad(levels.length), l + 38, 20, gold, 1, 1)
+  letters(g, game.level.name, mid, 19, ivory, 1, 1, 2)
+  letters(g, Math.floor(game.time / 60) + ':' + pad(Math.floor(game.time) % 60), r - 31, 20, gold)
+  const stride = unit * 3
+  for (let i = left; i <= left + cols * unit; i += stride) rect('#271a2a', i, 40, 1, 219)
+  for (let j = top; j <= top + rows * unit; j += stride) rect('#271a2a', l + 6, j, mapW - 15, 1)
+  if (full) {
+    const c = r - side
+    rect('#402334', c, 36, side, 228)
+    rect('#1a1021', c + 1, 36, side - 1, 228)
+    const icons = [
+      [game.level.moonLock ? 'STAR / MOON' : 'STAR KEY', '#ffcd30'],
+      ['SUPPLIES', '#6dc8f6'],
+      ['FREIGHT LIFT', '#4ac0c3'],
+      ['EXIT', '#52e2b9'],
+      ['SECRET', '#bc84df'],
+      ['BALCONY', '#e79e5c'],
+    ]
+    icons.forEach(([label, col], k) => {
+      const y = 54 + 19 * k
+      rect(col, c + 12, y, 7, 7)
+      if (k === 0 && game.level.moonLock) rect('#d7efff', c + 16, y, 3, 7)
+      if (k === 2) rect('#203544', c + 13, y + 1, 5, 5)
+      if (k === 5) rect('#1a1021', c + 12, y + 2, 7, 3)
+      letters(g, label, c + 28 + label.length * 3, y, ivory)
+    })
+    rect('#663949', c + 9, 169, 100, 1)
+    const secrets = game.doors.filter((d) => d.type === 'S').length
+    for (const [k, name, value] of [
+      [0, 'KILLS', game.kills + '/' + game.units.length],
+      [1, 'SECRETS', game.secrets + '/' + secrets],
+    ]) {
+      const y = 186 + 21 * k
+      letters(g, name, c + 12 + name.length * 3, y, '#d9b791')
+      letters(g, value, r - 12 - value.length * 3, y, ivory)
+    }
+    const altitude = game.ground(p)
+    letters(g, 'HEIGHT  ' + (altitude > 0 ? '+' : '') + altitude.toFixed(1) + ' M', c + side / 2, 239, gold)
+  }
   for (let j = 0; j < rows; j++)
     for (let i = 0; i < cols; i++) {
       const x = left + i * unit,
@@ -77,10 +137,20 @@ export function automap(g, game, t) {
       }
     }
   const pos = (o) => [left + Math.round((o.x / TILE + 0.5) * unit), top + Math.round((o.z / TILE + 0.5) * unit)]
+  for (const deck of game.balconies) {
+    for (let i = -deck.width * 0.5; i < deck.width * 0.5; i += 0.51) {
+      for (const s of [-1, 1]) {
+        const v = deck.point(i, deck.depth * s * 0.43)
+        if (!game.chart?.[cell(v.z)]?.[cell(v.x)]) continue
+        const [x, y] = pos(v)
+        rect('#e79e5c', x, y, 1, 1)
+      }
+    }
+  }
   for (const item of game.loot) {
     if (item.taken || !game.chart?.[cell(item.z)]?.[cell(item.x)]) continue
     const [x, y] = pos(item)
-    rect(item.type === 'k' ? '#ffcd30' : '#6dc8f6', x - 2, y - 2, 4, 4)
+    rect(item.type === 'k' ? '#ffcd30' : item.type === 'm' ? '#d7efff' : '#6dc8f6', x - 2, y - 2, 4, 4)
   }
   const [x, y] = pos(p)
   for (let i = 0; i < 9; i++) {
@@ -92,19 +162,14 @@ export function automap(g, game, t) {
     }
   }
   const gate = game.doors.some((d) => d.type === 'G' && d.active)
-  letters(
-    g,
-    gate
-      ? game.boss && !game.boss.dead
-        ? 'DEFEAT KRAMPUS'
-        : 'REACH THE LIFT'
-      : p.key
-        ? 'OPEN THE STAR GATE'
-        : 'FIND THE STAR KEY',
-    mid,
-    269,
-    '#ffdf81',
-    1,
-    1,
-  )
+  const mission = gate
+    ? game.boss && !game.boss.dead
+      ? 'DEFEAT KRAMPUS'
+      : 'REACH THE LIFT'
+    : game.missingKey
+      ? 'FIND THE ' + game.missingKey
+      : 'OPEN THE GATE'
+  const region = game.missingKey === 'MOON KEY' ? 'EAST BELFRY' : hints[game.stage]?.[+p.key]
+  const line = !gate && full ? mission + '  /  ' + region : mission
+  letters(g, line, mid, 275, gold, 1, 1)
 }

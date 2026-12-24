@@ -2,7 +2,7 @@ import { palette } from './palettes.js'
 import { castShadows } from './shadows.js'
 import { options } from './options.js'
 import { lightUpdates } from './light-updates.js'
-import { iceArt } from './vault.js'
+import { iceArt, windowLight } from './vault.js'
 import { iron } from './foundry.js'
 import * as T from '../vendor/three.webgpu.min.js'
 import { paint, texture, random } from './art.js'
@@ -32,10 +32,10 @@ function noise(p, rng, density) {
   }
 }
 
-function pattern(kind) {
+function pattern(kind, moonLock) {
   if (['frost', 'glass', 'clock', 'night'].includes(kind)) return iceArt(kind)
   if (['furnace', 'iron', 'track', 'grate'].includes(kind)) return iron(kind)
-  const { c, p, rect, line, poly } = paint(128),
+  const { c, p, rect, line, poly, oval } = paint(128),
     rng = random()
   const floor = kind === 'floor' || kind === 'rug'
   rect('#170f23', 0, 0, 128, 128)
@@ -208,6 +208,17 @@ function pattern(kind) {
       )
     }
   }
+  if (kind === 'gate' && moonLock) {
+    for (const side of [-1, 1]) {
+      const x = 64 + side * 46
+      oval('#1d0d28', x, 63, 15)
+      oval('#6881a5', x, 63, 13)
+      oval('#a2e3fd', x, 63, 11)
+      oval('#32214d', x + 3, 60, 10)
+      rect('#ffffff', x + 1, 60, 6, 1)
+      rect('#ffffff', x + 3, 57, 1, 7)
+    }
+  }
   noise(p, rng, 0.8)
   return texture(c)
 }
@@ -248,7 +259,19 @@ export function lightField(game, lamps) {
   const shade = normalWorld.y.mul(0.18).add(normalWorld.x.abs().mul(0.09)).add(0.86)
   const kick = uniform(0)
   const distance = q.sub(cameraPosition).length()
-  const flash = kick.mul(3.7).add(0.29).div(distance.mul(distance).mul(0.08).add(1))
+  // Keep the shared world coordinates in uniform control flow on both
+  // shader backends. B stores the fraction of unoccupied space.
+  function transmission(source) {
+    const origin = source.add(vec3(TILE / 2, -minY, TILE / 2)).div(extent)
+    let visibility = float(1)
+    for (let i = 1; i <= 6; i++) {
+      const sampleAt = T.TSL.mix(uv, origin, float(i / 7))
+      visibility = visibility.min(texture3D(map, sampleAt).level(0).b)
+    }
+    return visibility.smoothstep(0.16, 0.72)
+  }
+  const muzzle = transmission(cameraPosition)
+  const flash = kick.mul(3.7).mul(muzzle).add(0.29).div(distance.mul(distance).mul(0.08).add(1))
   // Four moving lights prioritize brief explosions and then nearby hostile shots.
   const movers = Array.from({ length: 4 }, () => ({
     pos: uniform(new T.Vector3()),
@@ -258,7 +281,10 @@ export function lightField(game, lamps) {
   for (const light of movers) {
     const delta = light.pos.sub(q)
     const power = delta.dot(delta).mul(1.7).add(1).reciprocal()
-    moving = moving.add(light.tint.mul(power))
+
+    const path = transmission(light.pos)
+    const edge = float(1).sub(delta.dot(delta).smoothstep(81, 144))
+    moving = moving.add(light.tint.mul(power).mul(path).mul(edge))
   }
   const shadows = castShadows(game, lamps)
   const mood = palette(game.level)
@@ -344,7 +370,7 @@ export function lightField(game, lamps) {
     material(kind) {
       if (!cache[kind]) {
         const m = new T.MeshBasicNodeMaterial()
-        const art = pattern(kind)
+        const art = pattern(kind, game.level.moonLock)
         textures.push(art)
         let base = sample(art).rgb
         if (game.level.name === 'Winter Garden' && ['glass', 'night', 'frost'].includes(kind))
@@ -367,10 +393,21 @@ export function lightField(game, lamps) {
           m.colorNode = base.add(vec3(0.006, 0.145, 0.16).mul(veil.pow(2.2)))
         }
         if (kind === 'frost') {
+          const beam = windowLight(game)
+          textures.push(beam)
+          const shape = game.level.map
+          const coords = q.xz.div(TILE).add(0.5).div(T.TSL.vec2(shape[0].length, shape.length))
+          const cookie = sample(beam, T.TSL.vec2(coords.x, float(1).sub(coords.y))).rgb
+          const stained = game.level.name === 'Winter Garden' ? cookie.rbg.mul(vec3(0.4, 1, 0.84)) : cookie
+          const shimmer = sin(q.x.mul(0.71).add(time.mul(0.74)))
+            .mul(0.095)
+            .add(0.94)
+          const pool = stained.mul(shimmer).mul(base.add(0.24)).mul(shadows.shade)
+          m.colorNode = m.colorNode.add(pool.mul(normalWorld.y.max(0)))
           const view = cameraPosition.sub(q).normalize()
           const gloss = float(1).sub(view.y.abs()).clamp(0, 1).pow(3)
           const glint = valueNoise(q.xz.mul(T.TSL.vec2(3.2, 0.9)))
-          m.colorNode = m.colorNode.add(vec3(0.12, 0.22, 0.38).mul(gloss).mul(glint))
+          m.colorNode = m.colorNode.add(vec3(0.095, 0.18, 0.31).mul(gloss).mul(glint).mul(shadows.shade))
         }
         if (kind === 'furnace') {
           const hot = base.r.smoothstep(0.7, 0.93)

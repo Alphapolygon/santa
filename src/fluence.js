@@ -110,10 +110,17 @@ export function bakeVolume(game, lamps) {
       const solid = kind === '#' || kind === 'F'
       const lintel =
         kind === 'S' || kind === 'G' ? game.doorBottom(game.doors.find((d) => d.i === i && d.j === j)) : roof
+      // Decks are 48 cm thick, thinner than a 64 cm probe. Snap their
+      // mid-planes to the containing layer so a deck can never fall between
+      // two probe centres and let an entire column of light pass through.
+      for (const deck of game.balconies) {
+        if (!deck.contains(X, Z)) continue
+        const layer = Math.floor((deck.y - 0.24 - minY) / pitch)
+        if (layer >= 0 && layer < ny) opacity[index(x, layer, z)] = 1
+      }
       for (let y = 0; y < ny; y++) {
         const Y = minY + (y + 0.5) * pitch
-        if (solid || Y < floor || Y >= roof || Y >= lintel || game.hitsDeck(X, Y, Z))
-          opacity[index(x, y, z)] = 1
+        if (solid || Y < floor || Y >= roof || Y >= lintel) opacity[index(x, y, z)] = 1
       }
     }
   const sources = [[], []]

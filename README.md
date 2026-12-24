@@ -18,8 +18,10 @@ In Bell Foundry, use the freight platform to reach the upper gallery. In Midnigh
 | 04    | Winter Garden  | Ride the western lift and cross to the other side of the garden. |
 | 05    | Chainworks     | Look beyond the furnace stacks for a platform up to the catwalk. |
 | 06    | Glass Bastion  | Take cover below the bridge and circle the high galleries.       |
-| 07    | Black Choir    | Explore the west loft before the north sanctuary.                |
+| 07    | Black Choir    | Get the star in the west and the moon in the eastern belfry.     |
 | 08    | Midnight Vault | Find the star in the high battery and take down Krampus.         |
+
+![A bridge spans the nave of Black Choir](docs/choir.png)
 
 ## Controls
 
@@ -40,15 +42,20 @@ In Bell Foundry, use the freight platform to reach the upper gallery. In Midnigh
 | Adjust settings while paused           | Arrow keys or pointer        |
 | Retry or advance at the results screen | Click or Enter               |
 
-If pointer capture is unavailable, hold the right mouse button and drag to turn. Use Page Up and Page Down to look vertically and Home to level the view. Press P or Esc to adjust difficulty, sensitivity, field of view, volume, inverted aim, movement effects and flash intensity. Options persist in this browser. Progress lasts until you close or reload the page.
+If pointer capture is unavailable, hold the right mouse button and drag to turn. Use Page Up and Page Down to look vertically and Home to level the view. Press P or Esc to adjust difficulty, sensitivity, field of view, volume, inverted aim, movement effects and flash intensity. Hold Tab during play or while paused to see the map and your current objective.
+
+### Checkpoints
+
+Finishing a floor saves the next floor's starting inventory, kills, secrets and campaign time in this browser. Continue resumes from that entrance. Keys stay on their original floor. Mid-floor progress resets when you reload. To start over, choose New Game or press N on the Continue screen. The previous checkpoint remains until you finish another floor. Winning the last encounter and riding the final lift clears it. If browser storage is disabled, leave the tab open to keep playing.
 
 On a touchscreen, rotate to landscape. Drag on the left to move, pushing farther to sprint. Drag on the right to aim or drag FIRE to aim while shooting. Hold MAP to see the areas you have explored.
 
 ## Combat and exploration
 
+- Look for blue LIFT signs over freight platforms and green EXIT signs over floor exits. In the Midnight Vault, the red lock clears when Krampus falls.
 - The Jingle Gun fires fast, accurate rounds. The Yuleshot fires a spread of nine pellets. Swing the candy cane to interrupt nearby enemies and conserve ammunition.
 - Shoot a red skull parcel from cover. Either side can trigger a blast. Nearby enemies and Santa take damage if they have a clear line to the explosion.
-- Collect a gold key on each floor. The explored map shows supplies in blue, the key and gate in gold, the exit lift in green and discovered secret passages in violet. Stripes indicate stairs.
+- Collect the gold star key on each floor. Black Choir also requires a silver moon key. Collect the two in either order. The map shows supplies in blue, the exit lift in green and discovered secret passages in violet. Stripes mark stairs and paired amber lines mark balconies. Face a wall within one metre and use it to check for a secret.
 - All eight floors have two hidden doors each. The first two levels include hidden staircases that loop from a lower room back to the central hall.
 
 ![Four enemy animation sequences and Santa at five health levels](docs/animation.png)
@@ -85,7 +92,7 @@ The material shader in `src/materials.js` combines the volume with procedural no
 
 The simulation and rendered geometry share the opening height of each gate. The light worker takes four steps per opening to keep the volume updates bounded. Dynamic light slots follow the nearest hostile projectiles and briefly illuminate surfaces around an exploding parcel.
 
-The shadow shader uses a small dynamic atlas for the six closest priority enemies. Their current animation masks are projected from a nearby lamp, projectile, blast or muzzle flash onto the receiving geometry. This is a bounded approximation for sprite characters. The volume handles static occlusion by walls, platforms and balconies.
+The shadow shader uses a small dynamic atlas for the six closest priority enemies. Their current animation masks are projected from a nearby lamp, projectile, blast or muzzle flash onto the receiving geometry. This is a bounded approximation for sprite characters. The volume handles static occlusion by walls, platforms and balconies. For active muzzle flashes and moving lights, the shader takes six visibility samples along the path through the volume. This softens shadow edges and can miss thin obstructions. Ice floors also sample a projection of the actual stained glass pattern.
 
 ## GitHub Pages
 
@@ -96,6 +103,8 @@ The published site serves the root of `main` directly. Keep `.nojekyll`, `index.
 The screenshot tool starts a temporary server on the loopback interface and uses an installed Chrome. Captures go into the ignored `shots/` directory.
 
 - `node tools/shot.mjs controls verify` checks sprinting, shooting, pause, resume, and a 4:3 automap view.
+- `node tools/shot.mjs reload save` checks inventory after a reload. Use `node tools/shot.mjs restart restart` to verify New Game.
+- `node tools/shot.mjs choir run 53 6 map` shows both keys and the explored route in Black Choir.
 - `node tools/shot.mjs drag drag` exercises right-button aiming without pointer lock.
 - `node tools/shot.mjs fallback gl` forces WebGL 2. Use `node tools/shot.mjs stages advance 7 gl` to check the level transitions and retry screen on that backend.
 - `node tools/shot.mjs krampus run 49.8` replays the test route up to the encounter beyond the star gate.

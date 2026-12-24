@@ -238,3 +238,60 @@ export function vault(scene, game) {
     dust.instanceMatrix.needsUpdate = true
   }
 }
+
+// Use one world-space light cookie per floor. All receivers sample the same
+// projection, so the snowflake stays aligned across the tile boundaries.
+export function isWindow(i, j) {
+  return (i + j) % 3 !== 1 || j === 16 || j === 10
+}
+
+export function windowLight(game) {
+  const tiles = game.level.map
+  const scale = 40
+  const { c, p } = paint(tiles[0].length * scale, tiles.length * scale)
+  const glass = iceArt('glass')
+  const pane = paint(128)
+  pane.p.drawImage(glass.image, 0, 0)
+  glass.dispose()
+  // Pass the blue glass, leaded diamonds and six spokes, excluding the frame.
+  pane.p.globalCompositeOperation = 'destination-in'
+  // Apply the matte in a single draw. Multiple destination-in operations
+  // would intersect the individual scanlines and erase the whole pane.
+  pane.p.beginPath()
+  pane.p.moveTo(64, 20)
+  for (const [x, y] of [
+    [98, 49],
+    [98, 103],
+    [30, 103],
+    [30, 49],
+  ])
+    pane.p.lineTo(x, y)
+  pane.p.closePath()
+  pane.p.fill()
+  p.fillStyle = '#000'
+  p.fillRect(0, 0, c.width, c.height)
+  p.imageSmoothingEnabled = true
+  p.imageSmoothingQuality = 'high'
+  p.globalCompositeOperation = 'lighter'
+  for (let j = 1; j < tiles.length - 1; j++) {
+    for (let i = 0; i < tiles[j].length; i++) {
+      if (!'#S'.includes(tiles[j][i]) || !isWindow(i, j)) continue
+      for (const dir of [-1, 1]) {
+        const open = (k) => !game.wall(i + k * dir, j)
+        if (!open(1) || !open(2)) continue
+        const floor = game.zones[j][i + dir]
+        if (floor.dir || floor.base !== game.zones[j][i + dir * 2].base) continue
+        const length = open(3) ? 3 : 2
+        p.save()
+        p.translate((i + 0.5 + dir * 0.5) * scale, (j + 0.5) * scale)
+        // Skew the projection with distance from the window sill.
+        p.transform(0, 1, -dir, 0.12, dir * scale * length, -0.12 * scale * length)
+        p.drawImage(pane.c, -scale * 0.62, 0, scale * 1.24, scale * length)
+        p.restore()
+      }
+    }
+  }
+  const map = texture(c)
+  map.magFilter = T.LinearFilter
+  return map
+}

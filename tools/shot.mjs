@@ -9,7 +9,10 @@ const server = http.createServer(async (req, res) => {
     if (!path.resolve(name).startsWith(process.cwd() + path.sep)) throw Error()
     if (!/^(?:index\.html|(?:src|tools|vendor)\/[a-z\d.-]+\.js|effects\/[a-z]+\.wav)$/.test(name)) throw Error()
     let content = await fs.readFile(name)
-    if (name === 'src/main.js' && ['verify', 'drag', 'advance', 'worker', 'touch'].includes(process.argv[3]))
+    if (
+      name === 'src/main.js' &&
+      ['verify', 'drag', 'advance', 'save', 'restart', 'worker', 'touch'].includes(process.argv[3])
+    )
       content = content.toString() + '\nglobalThis.state=()=>game'
     if (name === 'index.html' && process.argv[3] === 'sprites')
       content = content.toString().replace('./src/main.js', './tools/sprites.js')
@@ -139,7 +142,11 @@ try {
     await page.mouse.up()
     await page.keyboard.press('p')
     await page.waitForFunction(() => state().mode === 'paused')
-    await page.waitForTimeout(140)
+    const frozen = await page.evaluate(() => state().time)
+    await page.keyboard.down('Tab')
+    await page.waitForTimeout(200)
+    if ((await page.evaluate(() => state().time)) !== frozen) throw Error('Paused map advanced the clock')
+    await page.keyboard.up('Tab')
     await page.keyboard.press('Enter')
     await page.waitForFunction(() => state().mode === 'play')
     const captured = await page.evaluate(() => !!document.pointerLockElement)
@@ -159,13 +166,43 @@ try {
     await page.waitForTimeout(240)
     console.log('Passed movement, shooting and pause/resume checks')
   }
+  if (['save', 'restart'].includes(process.argv[3])) {
+    await page.evaluate(() => {
+      state().kills = 5
+      state().player.hp = 82
+      state().player.gun = true
+      state().player.shells = 17
+      state().player.key = true
+      state().mode = 'won'
+    })
+    await page.waitForFunction(() => state().saved === true, null, { timeout: 4000 })
+    await page.reload()
+    await page.waitForSelector('#status[hidden]', { state: 'attached', timeout: 15000 })
+    await page.waitForFunction(
+      () =>
+        state().mode === 'ready' &&
+        state().stage === 1 &&
+        state().player.hp === 82 &&
+        state().player.shells === 17 &&
+        !state().player.key &&
+        state().total.kills === 5,
+      null,
+      { timeout: 4000 },
+    )
+    if (process.argv[3] === 'restart') {
+      await page.keyboard.press('n')
+      await page.waitForFunction(() => state().stage === 0 && state().mode === 'play' && !state().player.gun)
+    }
+    await page.waitForTimeout(540)
+    console.log('Saved floor survived reload', process.argv[3])
+  }
   if (process.argv[3] === 'advance') {
     const target = Number(process.argv[4] || 1)
     for (let i = 0; i < target; i++) {
       await page.evaluate(() => {
         state().mode = 'won'
       })
-      await page.waitForTimeout(120)
+      await page.waitForFunction(() => state().saved !== undefined && !document.pointerLockElement)
       await page.keyboard.press('Enter')
       await page.waitForFunction((stage) => state().stage === stage, i + 1, { timeout: 7000 })
       await page.waitForTimeout(360)
@@ -173,10 +210,10 @@ try {
     await page.evaluate(() => {
       state().mode = 'dead'
     })
-    await page.waitForTimeout(180)
+    await page.waitForFunction(() => !document.pointerLockElement)
     await page.keyboard.press('Enter')
     await page.waitForFunction((stage) => state().stage === stage && state().mode === 'play', target, {
-      timeout: 3500,
+      timeout: 15000,
     })
     await page.waitForTimeout(560)
     console.log('Level transition and retry passed')
