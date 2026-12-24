@@ -43,7 +43,7 @@ try {
   const page = await browser.newPage(
     mobile
       ? { hasTouch: true, isMobile: true, viewport: { width: 800, height: 360 } }
-      : { viewport: { width: 1152, height: 648 } },
+      : { viewport: { width: 1152, height: process.argv[3] === 'sprites' ? 960 : 648 } },
   )
   page.on('console', (m) => console.log(m.text().slice(0, 500)))
   page.once('pageerror', (e) => {
@@ -72,13 +72,15 @@ try {
           process.argv[4] +
           '&stage=' +
           (process.argv[5] || 0) +
-          (process.argv[6] === 'stairs'
-            ? '&stairs'
-            : process.argv[6] === 'blast'
-              ? '&blast'
-              : process.argv[6]
-                ? '&map'
-                : ''),
+          (process.argv[6] === 'lineup'
+            ? '&lineup'
+            : process.argv[6] === 'stairs'
+              ? '&stairs'
+              : process.argv[6] === 'blast'
+                ? '&blast'
+                : process.argv[6]
+                  ? '&map'
+                  : ''),
   )
   await page.waitForSelector('#status[hidden]', { state: 'attached', timeout: 12000 })
   await page.waitForTimeout(700)

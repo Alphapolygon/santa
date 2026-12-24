@@ -352,7 +352,7 @@ export function lightField(game, lamps) {
       const d = (b) => (b.x - p.x) ** 2 + (b.z - p.z) ** 2
       const incoming = game.shots.filter((b) => !b.friendly).sort((a, b) => d(a) - d(b))
       const blasts = game.parcels.filter((b) => b.dead && game.time - b.blastAt < 0.48)
-      incoming.unshift(...blasts)
+      incoming.unshift(...game.flashes, ...blasts)
       movers.forEach(({ pos, tint }, i) => {
         const b = incoming[i]
         if (!b) {
@@ -362,7 +362,7 @@ export function lightField(game, lamps) {
         pos.value.set(b.x, b.y, b.z)
         if (b.blastAt !== undefined) {
           const fade = 1 - (game.time - b.blastAt) / 0.48
-          tint.value.setHex(0xff7c1d).multiplyScalar((options.dim ? 3 : 38) * fade * fade)
+          tint.value.setHex(b.tint ?? 0xff7c1d).multiplyScalar((options.dim ? 3 : 38) * fade * fade)
         } else tint.value.setHex(b.tint).multiplyScalar(3.2)
       })
       updates.update()

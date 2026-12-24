@@ -1,3 +1,4 @@
+import { prepareAttack, specialAttack, chargeStep, steer, detonate } from './attacks.js'
 import { makeBalconies } from './balconies.js'
 import { sectors, elevation, cell } from './sectors.js'
 import { levels, TILE, enemies } from './levels.js'
@@ -28,6 +29,7 @@ export class Game {
     this.platforms = []
     this.loot = []
     this.shots = []
+    this.flashes = []
     this.sparks = []
     this.marks = []
     this.doors = []
@@ -410,7 +412,7 @@ export class Game {
     if (!p.hp) this.mode = 'dead'
   }
   strike(e, damage, where) {
-    const tint = e.type === 's' ? 0x85e2ff : e.type === 'n' ? 0xff8c31 : 0xe71d41
+    const tint = e.color ?? (e.type === 's' ? 0x85e2ff : e.type === 'n' ? 0xff8c31 : 0xe71d41)
     e.hp -= damage
     e.pain = 0.1
     e.alert = true
@@ -444,6 +446,7 @@ export class Game {
       this.strike(e, 44, { x: e.x, y: this.ground(e) + e.height * 0.58, z: e.z })
       if (e.type !== 'D') {
         e.wind = 0
+        e.dash = 0
         e.cooldown = Math.max(e.cooldown, 0.42)
         for (let i = 0; i < 6; i++) this.move(e, Math.sin(p.yaw) * 0.08, -Math.cos(p.yaw) * 0.08)
       }
@@ -517,7 +520,10 @@ export class Game {
   }
   projectiles(dt) {
     const p = this.player
+    if (this.flashes.length) this.flashes = this.flashes.filter((f) => this.time - f.blastAt < 0.48)
     for (const b of this.shots) {
+      if (b.steer > 0) steer(this, b, dt)
+      if (b.gravity) b.vy -= b.gravity * dt
       b.life -= dt
       b.x += b.vx * dt
       b.z += b.vz * dt
@@ -529,6 +535,10 @@ export class Game {
         b.y > this.roof(b.x, b.z) ||
         this.props.some((o) => distance(b, o) < 0.31)
       ) {
+        if (b.kind === 'bomb') {
+          detonate(this, b, dt)
+          continue
+        }
         // Spawn sparks on the incoming side of the solid surface.
         const mark = this.impact(b, dt)
         const point = mark
@@ -544,6 +554,10 @@ export class Game {
       if (parcel) {
         b.life = 0
         this.explode(parcel)
+        continue
+      }
+      if (b.kind === 'bomb') {
+        if (b.life <= 0 || (distance(p, b) < p.radius + 0.2 && b.y < this.ground(p) + 1.78)) detonate(this, b)
         continue
       }
       if (b.friendly) {
@@ -633,6 +647,11 @@ export class Game {
     e.pain -= dt
     e.flash -= dt
     e.walking = false
+    if (e.dash > 0) return chargeStep(this, e, dt)
+    if (e.recover > 0) {
+      e.recover -= dt
+      return
+    }
     if (d > 22 || !this.visible(e, p)) {
       e.wind = 0
       if (!e.deck && e.alert && d < 30) {
@@ -658,6 +677,7 @@ export class Game {
         }
         const y = this.ground(e) + e.height * 0.58,
           slope = (p.eye + 1.03 - y) / Math.max(0.05, d)
+        if (e.attack) return specialAttack(this, e, y)
         if (d < 1.4 && !e.deck) this.damage(e.damage, e)
         else {
           const spread = e.boss
@@ -678,7 +698,8 @@ export class Game {
         }
       }
     } else if (d < (e.deck ? 20 : 14) && e.cooldown <= 0) {
-      e.wind = e.type === 'D' ? 0.53 : 0.39
+      e.wind = e.windup ?? (e.type === 'D' ? 0.53 : 0.39)
+      if (e.attack) prepareAttack(this, e)
       e.aim = Math.atan2(p.x - e.x, e.z - p.z)
     } else if (e.deck) {
       if (e.flash <= 0 && e.pain <= 0) {

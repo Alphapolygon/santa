@@ -3,6 +3,7 @@ import * as T from '../vendor/three.webgpu.min.js'
 import { makeView } from '../src/view.js'
 import { drawHud } from '../src/hud.js'
 import { reveal, automap } from '../src/map.js'
+import { enemies } from '../src/levels.js'
 import { Game } from '../src/game.js'
 import { play, routes, shortcuts } from './replay.js'
 import { random } from '../src/art.js'
@@ -27,11 +28,31 @@ function blast() {
   if (!game.parcels.some((b) => b.dead)) throw Error('Blast missed')
   return game
 }
-const game = params.has('blast')
-  ? blast()
-  : play(stage, params.has('stairs') ? shortcuts[stage] : routes[stage], seconds, (g, t) => {
-      if (t % 12 === 0) reveal(g)
+// Art and telegraph review. Use a single existing room and fixed positions,
+// leaving campaign maps and the normal combat loop untouched.
+function lineUp() {
+  const game = new Game()
+  game.mode = 'play'
+  game.units = game.units.slice(0, 4)
+  for (const [i, type] of [...'grWB'].entries()) {
+    const e = game.units[i]
+    Object.assign(e, enemies[type], {
+      type,
+      x: game.player.x + (i - 1.5) * 2.65,
+      z: game.player.z - 6.1,
+      cooldown: 0.5 + i * 0.1,
     })
+  }
+  for (let i = 0; i < seconds * 120; i++) game.step(1 / 120, { turn: 0, forward: 0, right: 0 })
+  return game
+}
+const game = params.has('lineup')
+  ? lineUp()
+  : params.has('blast')
+    ? blast()
+    : play(stage, params.has('stairs') ? shortcuts[stage] : routes[stage], seconds, (g, t) => {
+        if (t % 12 === 0) reveal(g)
+      })
 const view = makeView(game)
 console.log(game.mode, game.kills, game.player.hp, game.waypoint)
 view.update(seconds, 640 / 360)

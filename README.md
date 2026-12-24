@@ -58,9 +58,22 @@ On a touchscreen, rotate to landscape. Drag on the left to move, pushing farther
 - Collect the gold star key on each floor. Black Choir also requires a silver moon key. Collect the two in either order. The map shows supplies in blue, the exit lift in green and discovered secret passages in violet. Stripes mark stairs and paired amber lines mark balconies. Face a wall within one metre and use it to check for a secret.
 - All eight floors have two hidden doors each. The first two levels include hidden staircases that loop from a lower room back to the central hall.
 
-![Four enemy animation sequences and Santa at five health levels](docs/animation.png)
+## New enemies
 
-[Download the transparent sprite atlas](docs/enemies.png). The four enemy types have 13 original 64×64 frames each. Each row has four idle frames, four walking frames, two attack frames and three death frames. The last encounter gives Krampus a crown and a second attack phase.
+![The Ginger Bomber, Rimehart, Yule Witch and Bell Wraith side by side in a staging room](docs/monsters.png)
+
+| Enemy         | Attack                                                                      | Counter                                                                 |
+| ------------- | --------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| Ginger Bomber | Throws a cherry bomb at your position. It arcs down and explodes on impact. | Move away from the landing spot or get behind a wall.                   |
+| Rimehart      | Lowers its antlers, then charges in a straight line.                        | Sidestep or interrupt it with the candy cane. Fire while it recovers.   |
+| Yule Witch    | Sends a violet orb that tracks you for 1.45 seconds.                        | Strafe across its path or duck round a corner.                          |
+| Bell Wraith   | Marks a circle and strikes after 1.1 seconds.                               | Leave the ring before the bar runs out, break sight or kill the caster. |
+
+The Ginger Bomber, Rimehart and Yule Witch first appear in Frostgate. Bell Foundry introduces the Bell Wraith.
+
+![Eight enemy animation sequences and Santa at five health levels](docs/animation.png)
+
+[Download the transparent sprite atlas](docs/enemies.png). The eight enemy types have 13 original 64×64 frames each. Each row has four idle frames, four walking frames, two attack frames and three death frames. The last encounter gives Krampus a crown and a second attack phase.
 
 ## Level design
 
@@ -111,5 +124,6 @@ The screenshot tool starts a temporary server on the loopback interface and uses
 - `node tools/shot.mjs stairs run 8.44 0 stairs` plays the alternative route into the cellar.
 - `node tools/shot.mjs touch touch` checks two-finger movement, shooting and aiming in Chrome mobile emulation.
 - `node tools/shot.mjs worker worker` verifies light transmission through a moving gate.
+- `node tools/shot.mjs monsters run 0 0 lineup` stages the four new enemies side by side. Set the first number to 1.24 to check attack cues.
 - `node tools/shot.mjs animation sprites` checks the animation frames and writes a transparent sprite atlas to `shots/enemies.png`.
 - `node tools/shot.mjs published live` opens the public Pages site, walks and fires.

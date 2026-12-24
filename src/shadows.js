@@ -48,7 +48,7 @@ export function castShadows(game, lamps) {
     }
     const actors = game.units.filter((e) => e.dead < 0.36 && score(e) < 625)
     actors.sort((a, b) => score(a) - score(b))
-    const active = game.shots.filter((b) => !b.friendly)
+    const active = game.shots.filter((b) => !b.friendly).concat(game.flashes)
     for (const box of game.parcels) if (box.dead && game.time - box.blastAt < 0.4) active.push(box)
     for (let i = 0; i < slots; i++) {
       const slot = bodies[i],

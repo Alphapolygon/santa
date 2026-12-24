@@ -2,6 +2,7 @@ import { options, optionsPanel } from './options.js'
 import { drawGun } from './guns.js'
 import { santa } from './santa.js'
 import { paint, random } from './art.js'
+import { chimeRadius } from './attacks.js'
 import { letters, logo } from './type.js'
 
 const ivory = '#ffebbb',
@@ -182,6 +183,20 @@ export function drawHud(g, game, t, touch = false) {
       rect('#ce1e30', x - size / 2, 26, health, 6)
       rect('#ff6342', x - size / 2, 26, health, 2)
       center('KRAMPUS', 12, ivory, 1, 1, 2)
+    }
+    const marked = game.units.find(
+      (e) =>
+        !e.dead &&
+        e.attack === 'chime' &&
+        e.wind > 0 &&
+        Math.hypot(p.x - e.target.x, p.z - e.target.z) <= chimeRadius,
+    )
+    if (marked) {
+      const size = Math.ceil((82 * marked.wind) / marked.windup)
+      rect(ink, x - 91, 67, 182, 19)
+      center('BELL STRIKE   /   MOVE', 71, '#87ffe6', 1, 1, 2)
+      rect('#28535a', x - 82, 81, 164, 2)
+      rect('#fce183', x - size, 81, size * 2, 2)
     }
     if (game.notice > 0) center(game.message, 51, ivory, 1, 1)
     return

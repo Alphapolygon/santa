@@ -7,7 +7,26 @@ import { dungeon } from './dungeon.js'
 
 import { sprite, paint } from './art.js'
 import { pine, pickup } from './decor.js'
+import { chimeRadius } from './attacks.js'
 import { actor } from './enemies.js'
+
+function cherryBomb() {
+  const { c, oval, rect, line } = paint(24)
+  oval('#210f23', 11, 14, 9)
+  oval('#861527', 11, 14, 8)
+  oval('#e72629', 10, 13, 7)
+  oval('#ff5938', 9, 11, 5)
+  rect('#ffe176', 6, 9, 4, 2)
+  rect('#ffb537', 9, 4, 5, 3)
+  line('#ffe59a', 12, 4, 16, 2, 2)
+  rect('#ff922c', 14, 2, 7)
+  rect('#fffde5', 16, 0, 2, 5)
+  rect('#310e27', 7, 12, 10, 5)
+  rect('#310e27', 9, 16, 6, 3)
+  rect('#ffe379', 8, 13, 3, 2)
+  rect('#ffe379', 13, 13, 3, 2)
+  return c
+}
 
 function effects(scene) {
   const o = new T.Object3D(),
@@ -37,6 +56,8 @@ function effects(scene) {
     scene.add(halo)
     return halo
   })
+  const cherry = sprite(cherryBomb(), 0.54, 0.54),
+    bombs = []
   let count = 0
   function particle(tint, x, y, z, w, d = w, angle = 0, pitch = 0) {
     if (count >= 1024) return
@@ -49,8 +70,57 @@ function effects(scene) {
   }
   return (game) => {
     count = 0
-    let used = 0
+    let used = 0,
+      thrown = 0
+    for (const bomb of bombs) bomb.visible = false
     for (const orb of orbs) orb.visible = false
+    // Show area attacks at their locked coordinates, even after the
+    // player dodges. Conform the warning ring to individual stair treads.
+    for (const e of game.units) {
+      if (e.dead || !e.attack) continue
+      if (e.dash > 0) {
+        for (const s of [-1, 1])
+          for (let i = 0; i < 8; i++) {
+            const side = s * 0.49
+            const x = e.x + side * Math.cos(e.aim) - Math.sin(e.aim) * i * 0.19
+            const z = e.z + side * Math.sin(e.aim) + Math.cos(e.aim) * i * 0.19
+            particle(
+              e.color,
+              x,
+              game.ground(e) + 0.32 + Math.sin(game.time * 30 + i) * 0.16,
+              z,
+              0.1 - i * 0.009,
+            )
+          }
+      }
+      if (!(e.wind > 0)) continue
+      if (e.attack === 'charge') {
+        for (let i = 0; i < 10; i++) {
+          const h = game.ground(e) + 0.1 + ((i * 0.091 + game.time * 2) % 1)
+          const a = i * 2.4 + game.time * 4
+          particle(e.color, e.x + Math.sin(a) * 0.67, h, e.z + Math.cos(a) * 0.67, 0.065)
+        }
+      }
+      if (e.attack !== 'chime') continue
+      const t = e.target
+      for (let j = 0; j < 2; j++) {
+        const radius = j ? (chimeRadius * e.wind) / e.windup : chimeRadius
+        const height = game.ground(t)
+        for (let i = 0; i < 48; i++) {
+          const a = (i * Math.PI) / 24 + game.time * (j ? 1 : -0.5)
+          const x = t.x + Math.sin(a) * radius,
+            z = t.z + Math.cos(a) * radius
+          const y = game.floor(x, z)
+          if (Math.abs(y - height) > 1.5) continue
+          particle(i % 6 ? e.color : 0xfffba6, x, y + 0.07, z, 0.087, 0.17, a + Math.PI / 2)
+          if (!j && i % 3 === 0) {
+            const h = 0.55 + (1 - e.wind / e.windup) * 0.48
+            particle(e.color, x, y + h - 0.12, z, 0.035, 0.15, a, Math.PI / 2)
+            if (i % 6 === 0) particle(0xffe26e, x, y + h, z, 0.04, 0.14, a + Math.PI / 2)
+          }
+        }
+      }
+    }
     for (const b of game.shots) {
       const theta = Math.atan2(b.vx, b.vz)
       const pitch = -Math.atan2(b.vy, Math.hypot(b.vx, b.vz))
@@ -82,7 +152,31 @@ function effects(scene) {
         orb.material.color.setHex(b.tint)
         orb.material.opacity = options.dim ? 0.38 : 0.86
       }
-      const w = 0.13
+      if (b.kind === 'bomb') {
+        if (thrown === bombs.length) {
+          const bomb = bombs.length ? cherry.clone() : cherry
+          bombs.push(bomb)
+          scene.add(bomb)
+        }
+        const bomb = bombs[thrown++]
+        bomb.visible = true
+        bomb.position.set(b.x, b.y, b.z)
+        particle(0xfffcab, b.x + 0.08, b.y + 0.24 + Math.sin(game.time * 36) * 0.03, b.z, 0.055)
+        continue
+      }
+      if (b.kind === 'seeker') {
+        for (let i = 0; i < 4; i++) {
+          const a = (i * Math.PI) / 2 + game.time * 8
+          particle(
+            0xff9aff,
+            b.x + Math.cos(a) * 0.21,
+            b.y + Math.sin(a) * 0.21,
+            b.z + Math.sin(a) * 0.15,
+            0.095,
+          )
+        }
+      }
+      const w = b.kind === 'seeker' ? 0.22 : 0.13
       particle(b.tint, b.x, b.y, b.z, w, 0.22, theta, pitch)
       particle(0xfffdd4, b.x, b.y, b.z, w * 0.52, 0.25, theta, pitch)
       for (let k = 1; k < 6; k++) {

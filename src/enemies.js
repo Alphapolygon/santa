@@ -1,3 +1,4 @@
+import { winterCel } from './winter-art.js'
 import * as T from '../vendor/three.webgpu.min.js'
 import { paint, texture, random } from './art.js'
 
@@ -67,6 +68,10 @@ export function cel(type, frame, boss = false) {
     L(demon ? '#f52416' : '#ff7917', x - s * 3, y, x + s * 4, y - 2, 3)
     L('#ffe82d', x - s * 2, y + 1, x + s * 4, y - 1, 1)
     R('#fffec3', x, y - 1, 2, frame === 2 ? 1 : 3)
+  }
+  if ('grWB'.includes(type)) {
+    winterCel(type, frame, { p, R, L, O, P, bulb, limb, rng })
+    return finishCel(c, p, step, bob)
   }
   if (death) {
     O('#370e20', 31, 59, 12 + death * 5, 4)
@@ -336,6 +341,10 @@ export function cel(type, frame, boss = false) {
     if (fire) spark(32, y, snow)
   }
   p.restore()
+  return finishCel(c, p, sway, bob, snow)
+}
+
+function finishCel(c, p, sway, bob, snow) {
   // Tiny top-left bevels and broken highlights give the cel relief without
   // filtering away the hard silhouette. Use body-relative coordinates so the
   // grain never crawls through a walking pose.
@@ -378,7 +387,7 @@ export function actor(e) {
   o.animate = (t) => {
     const f = e.dead
       ? 10 + Math.min(2, Math.floor(e.dead * 8))
-      : e.flash > 0
+      : e.flash > 0 || e.dash > 0
         ? 9
         : e.wind > 0
           ? 8
