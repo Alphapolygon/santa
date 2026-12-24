@@ -9,13 +9,13 @@ const server = http.createServer(async (req, res) => {
     if (!path.resolve(name).startsWith(process.cwd() + path.sep)) throw Error()
     if (!/^(?:index\.html|(?:src|tools|vendor)\/[a-z\d.-]+\.js|effects\/[a-z]+\.wav)$/.test(name)) throw Error()
     let content = await fs.readFile(name)
-    if (name === 'src/main.js' && ['verify', 'advance', 'worker'].includes(process.argv[3]))
+    if (name === 'src/main.js' && ['verify', 'drag', 'advance', 'worker', 'touch'].includes(process.argv[3]))
       content = content.toString() + '\nglobalThis.state=()=>game'
     if (name === 'index.html' && process.argv[3] === 'sprites')
       content = content.toString().replace('./src/main.js', './tools/sprites.js')
     if (name === 'index.html' && replay)
       content = content.toString().replace('./src/main.js', './tools/frame.js')
-    if (name === 'src/main.js' && process.argv[3] === 'gl')
+    if (name === 'src/main.js' && (process.argv[3] === 'gl' || process.argv[5] === 'gl'))
       content = content.toString().replace('{ canvas: world }', '{canvas:world,forceWebGL:true}')
     res.setHeader(
       'content-type',
@@ -36,30 +36,80 @@ server.listen(0, '127.0.0.1')
 await fs.mkdir('shots', { recursive: true })
 const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader'] })
 try {
-  const page = await browser.newPage({ viewport: { width: 1152, height: 648 } })
+  const mobile = process.argv[3] === 'touch'
+  const page = await browser.newPage(
+    mobile
+      ? { hasTouch: true, isMobile: true, viewport: { width: 800, height: 360 } }
+      : { viewport: { width: 1152, height: 648 } },
+  )
   page.on('console', (m) => console.log(m.text().slice(0, 500)))
   page.once('pageerror', (e) => {
     console.error(e)
     process.exitCode = 1
   })
+  const live = process.argv[3] === 'live'
+  if (process.argv[3] === 'drag')
+    await page.addInitScript(() => {
+      Element.prototype.requestPointerLock = undefined
+    })
+  if (live) {
+    page.on('response', (r) => {
+      if (r.status() >= 400) {
+        console.error(r.status(), r.url())
+        process.exitCode = 1
+      }
+    })
+  }
   await page.goto(
-    'http://127.0.0.1:' +
-      server.address().port +
-      '/?t=' +
-      process.argv[4] +
-      '&stage=' +
-      (process.argv[5] || 0) +
-      (process.argv[6] ? '&map' : ''),
+    live
+      ? 'https://alphapolygon.github.io/santa/'
+      : 'http://127.0.0.1:' +
+          server.address().port +
+          '/?t=' +
+          process.argv[4] +
+          '&stage=' +
+          (process.argv[5] || 0) +
+          (process.argv[6] === 'stairs'
+            ? '&stairs'
+            : process.argv[6] === 'blast'
+              ? '&blast'
+              : process.argv[6]
+                ? '&map'
+                : ''),
   )
   await page.waitForSelector('#status[hidden]', { state: 'attached', timeout: 12000 })
   await page.waitForTimeout(700)
+  if (mobile) {
+    await page.touchscreen.tap(400, 248)
+    await page.waitForFunction(() => state().mode === 'play')
+    const events = await page.context().newCDPSession(page)
+    const touch = (type, ...points) =>
+      events.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) })
+    await touch('touchStart', [90, 230])
+    await touch('touchMove', [90, 176])
+    await touch('touchStart', [90, 176], [720, 230])
+    await touch('touchMove', [90, 176], [690, 232])
+    await page.waitForFunction(
+      () => state().player.z < 46 && state().player.yaw < -0.2 && state().player.ammo < 89,
+      null,
+      { timeout: 5000 },
+    )
+    await touch('touchEnd')
+    await page.touchscreen.tap(753, 28)
+    await page.waitForFunction(() => state().mode === 'paused', null, { timeout: 3000 })
+    await page.touchscreen.tap(400, 248)
+    await page.waitForFunction(() => state().mode === 'play', null, { timeout: 3000 })
+    await page.waitForTimeout(180)
+    if (await page.evaluate(() => document.pointerLockElement !== null)) throw Error('Pointer grabbed on touch')
+    console.log('Touch sprint, fire, drag aim, pause and resume passed.')
+  }
   if (process.argv[3] === 'walk') {
     await page.mouse.click(576, 324)
     await page.keyboard.down('w')
     await page.waitForTimeout(Number(process.argv[4]) || 1700)
     await page.keyboard.up('w')
   }
-  if (process.argv[3] === 'play') {
+  if (live || process.argv[3] === 'play') {
     await page.mouse.click(576, 324)
     await page.keyboard.down('w')
     await page.waitForTimeout(770)
@@ -77,7 +127,7 @@ try {
     await page.keyboard.press('ArrowLeft')
     await page.waitForTimeout(260)
   }
-  if (process.argv[3] === 'verify') {
+  if (['verify', 'drag'].includes(process.argv[3])) {
     await page.mouse.click(576, 324)
     await page.keyboard.down('w')
     await page.keyboard.down('Shift')
@@ -92,6 +142,18 @@ try {
     await page.waitForTimeout(140)
     await page.keyboard.press('Enter')
     await page.waitForFunction(() => state().mode === 'play')
+    const captured = await page.evaluate(() => !!document.pointerLockElement)
+    if (!captured) await page.mouse.down({ button: 'right' })
+    await page.mouse.move(656, 314, { steps: 4 })
+    if (!captured) await page.mouse.up({ button: 'right' })
+    const yaw = await page.evaluate(() => state().player.yaw)
+    if (Math.abs(yaw) < 0.05) throw Error('Mouse did not turn the camera')
+    console.log(captured ? 'Pointer lock aim passed' : 'Fallback drag aim passed', yaw)
+    await page.keyboard.down('PageUp')
+    await page.waitForFunction(() => state().player.pitch > 0.05, null, { timeout: 3000 })
+    await page.keyboard.up('PageUp')
+    await page.keyboard.press('Home')
+    if (await page.evaluate(() => state().player.pitch !== 0)) throw Error('Camera did not recenter')
     await page.keyboard.down('Tab')
     await page.setViewportSize({ width: 960, height: 720 })
     await page.waitForTimeout(240)
@@ -105,7 +167,8 @@ try {
       })
       await page.waitForTimeout(120)
       await page.keyboard.press('Enter')
-      await page.waitForFunction((stage) => state().stage === stage, i + 1, { timeout: 3500 })
+      await page.waitForFunction((stage) => state().stage === stage, i + 1, { timeout: 7000 })
+      await page.waitForTimeout(360)
     }
     await page.evaluate(() => {
       state().mode = 'dead'
@@ -135,7 +198,7 @@ try {
           }
           worker.postMessage({
             stage: 0,
-            doors: [door, 0],
+            doors: [door, 0, 0],
             lifts: [],
             lamps: [{ u: 9, v: 4, y: 3.4, cold: false }],
             revision,

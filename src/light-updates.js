@@ -33,8 +33,8 @@ export function lightUpdates(game, lamps, texture) {
 
   function occlusionKey() {
     let key = 0
-    for (const door of game.doors) key = key * 2 + (door.open >= 0.85 ? 1 : 0)
-    for (const lift of game.platforms) key = key * 2 + (lift.height >= lift.upper / 2 ? 1 : 0)
+    for (const door of game.doors) key = key * 5 + Math.floor(door.open * 4)
+    for (const lift of game.platforms) key = key * 5 + Math.round((lift.height * 4) / lift.upper)
     return key
   }
   let state = occlusionKey()
@@ -51,7 +51,7 @@ export function lightUpdates(game, lamps, texture) {
         stage: game.stage,
         lamps: sources,
         doors: game.doors.map((d) => d.open),
-        lifts: game.platforms.map((l) => (l.height >= l.upper / 2 ? l.upper : 0)),
+        lifts: game.platforms.map((l) => (Math.round((l.height * 4) / l.upper) * l.upper) / 4),
       })
     },
   }

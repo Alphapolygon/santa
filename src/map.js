@@ -6,7 +6,7 @@ export function reveal(game) {
   const p = game.player
   const i = cell(p.x),
     j = cell(p.z)
-  const revision = i + j * 1000 + game.doors.filter((d) => d.active).length * 100000
+  const revision = i + j * 1000 + game.doors.filter((d) => d.open >= 0.85).length * 100000
   if (game.lastSurvey === revision) return
   game.lastSurvey = revision
   game.chart ??= game.level.map.map((row) => new Uint8Array(row.length))
@@ -46,7 +46,16 @@ export function automap(g, game, t) {
       }
       const zone = game.zones[j][i]
       rect(zone.base > 0 ? '#693441' : zone.base < 0 ? '#202038' : '#392333', x, y, unit, unit)
-      if (zone.dir) for (let k = 1; k < unit; k += 3) rect('#a8745b', x, y + k, unit, 1)
+      if (zone.dir)
+        for (let k = 1; k < unit; k += 3) {
+          if (zone.dir === 'E' || zone.dir === 'W') rect('#d29a6f', x + k, y, 1, unit)
+          else rect('#d29a6f', x, y + k, unit, 1)
+        }
+      if (type === 'U') {
+        rect('#4ac0c3', x + 1, y + 1, unit - 2, unit - 2)
+        rect('#203544', x + 2, y + 2, unit - 4, unit - 4)
+      }
+      if (type === 'S') rect('#bc84df', x + 1, y + 1, unit - 2, unit - 2)
       if (type === 'T') rect('#377660', x + 2, y + 2, unit - 4, unit - 4)
       if (type === 'L') rect('#52e2b9', x + 1, y + 1, unit - 2, unit - 2)
       for (const [a, b] of [
@@ -85,7 +94,13 @@ export function automap(g, game, t) {
   const gate = game.doors.some((d) => d.type === 'G' && d.active)
   letters(
     g,
-    gate ? 'REACH THE LIFT' : p.key ? 'OPEN THE STAR GATE' : 'FIND THE STAR KEY',
+    gate
+      ? game.boss && !game.boss.dead
+        ? 'DEFEAT KRAMPUS'
+        : 'REACH THE LIFT'
+      : p.key
+        ? 'OPEN THE STAR GATE'
+        : 'FIND THE STAR KEY',
     mid,
     269,
     '#ffdf81',

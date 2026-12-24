@@ -4,6 +4,7 @@ const settings = [
   ['sensitivity', 'AIM SPEED', 20, 200, 10, 100],
   ['fov', 'FIELD OF VIEW', 60, 100, 2, 72],
   ['volume', 'VOLUME', 0, 100, 10, 80],
+  ['difficulty', 'DIFFICULTY', 0, 2, 1, 1],
   ['invert', 'INVERT Y', 0, 1, 1, 0],
   ['still', 'REDUCE MOTION', 0, 1, 1, 0],
   ['dim', 'DIM FLASHES', 0, 1, 1, 0],
@@ -38,13 +39,13 @@ export function optionKey(code) {
 }
 
 export function optionPoint(x, y) {
-  const row = Math.floor((y - 81) / 21)
+  const row = Math.floor((y - 81) / 18)
   if (row < 0 || row >= settings.length || Math.abs(x) > 115) return false
   changeOption(row, x < 58 ? -1 : 1)
   return true
 }
 
-export function optionsPanel(g) {
+export function optionsPanel(g, touch = false) {
   const x = Math.floor(g.canvas.width / 2)
   g.fillStyle = '#0c0815ea'
   g.fillRect(x - 122, 75, 244, 138)
@@ -52,22 +53,24 @@ export function optionsPanel(g) {
   g.fillRect(x - 122, 74, 244, 1)
   g.fillRect(x - 122, 213, 244, 1)
   settings.forEach(([id, label, , max], i) => {
-    const y = 87 + 21 * i
+    const y = 87 + 18 * i
     if (i === selected) {
       g.fillStyle = '#6b1c2b'
-      g.fillRect(x - 116, y - 6, 232, 19)
+      g.fillRect(x - 116, y - 5, 232, 17)
     }
     const value =
-      max === 1
-        ? options[id]
-          ? 'ON'
-          : 'OFF'
-        : String(options[id]) + ((max === 100 && id === 'volume') || id === 'sensitivity' ? '%' : '')
+      id === 'difficulty'
+        ? ['EASY', 'NORMAL', 'HARD'][options[id]]
+        : max === 1
+          ? options[id]
+            ? 'ON'
+            : 'OFF'
+          : String(options[id]) + ((max === 100 && id === 'volume') || id === 'sensitivity' ? '%' : '')
     const color = i === selected ? '#fff5b1' : '#eedcbe'
     letters(g, label, x - 102 + Math.floor(label.length * 3.5), y, color, 1, 1)
     letters(g, '<', x + 18, y, '#ffb142', 1, 1)
     letters(g, value, x + 58, y, color, 1, 1)
     letters(g, '>', x + 98, y, '#ffb142', 1, 1)
   })
-  letters(g, 'ARROWS TO ADJUST    ENTER TO RESUME', x, 221, '#e6d5bd')
+  letters(g, touch ? 'TAP RESUME TO PLAY' : 'ARROWS TO ADJUST    ENTER TO RESUME', x, 221, '#e6d5bd')
 }

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { play, routes } from './replay.js'
+import { play, routes, shortcuts } from './replay.js'
 
 test('complete Frostgate via the secret room, armory, key and lift', () => {
   const game = play(0, routes[0])
@@ -39,4 +39,32 @@ test('Midnight Vault is winnable and requires defeating Krampus', () => {
   assert.ok(game.boss.dead)
   assert.equal(game.mode, 'won')
   assert.equal(game.hasNext, false)
+})
+
+for (const [stage, route] of shortcuts.entries())
+  test('hidden staircase from the cellar in level ' + (stage + 1), () => {
+    let bottom = 0
+    const game = play(stage, route, 19, (g) => {
+      bottom = Math.min(bottom, g.ground(g.player))
+    })
+    assert.equal(bottom, stage === 0 ? -1.2 : -1.4)
+    assert.equal(game.ground(game.player), 1.4)
+    assert.equal(game.secrets, 1)
+    assert.equal(game.waypoint, route.length)
+  })
+
+test('campaign can be completed in one run with inventory carried through both exits', async () => {
+  const { Campaign } = await import('../src/campaign.js')
+  const campaign = new Campaign()
+  let game = campaign.enter()
+  for (const [i, route] of routes.entries()) {
+    assert.equal(game.stage, i)
+    assert.equal(game.player.key, false)
+    if (i > 0) assert.ok(game.player.gun)
+    play(i, route, 90, null, game)
+    assert.equal(game.mode, 'won')
+    game = campaign.after(game)
+  }
+  assert.equal(game.stage, 0)
+  assert.equal(game.player.gun, false)
 })

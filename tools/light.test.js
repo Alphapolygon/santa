@@ -56,6 +56,13 @@ test('an actual door blocks a torch on the far side until it opens', () => {
     return data[4 * (x + w * (y + h * z))]
   }
   assert.equal(sample(), 0)
+  gate.open = 0.55
+  assert.ok(sample() > 0)
+  assert.ok(g.wall(gate.i, gate.j))
+  assert.equal(g.wall(gate.i, gate.j, g.ground(gate) + 1), false)
+  assert.equal(g.wall(gate.i, gate.j, g.ground(gate) + 3), true)
+  lamp[0].y = g.ground(gate) + 3
+  assert.equal(sample(), 0)
   gate.open = 1
   assert.ok(sample() > 0)
 })
@@ -68,7 +75,7 @@ test('fallback updates the 3D texture once per gate visibility change', async ()
   const texture = { image: { data: source.data.slice() }, needsUpdate: false }
   const job = lightUpdates(g, lamps, texture)
   const d = g.doors.find((d) => d.type === 'G')
-  d.open = 0.6
+  d.open = 0.12
   job.update()
   assert.equal(texture.needsUpdate, false)
   d.open = 1
@@ -79,4 +86,23 @@ test('fallback updates the 3D texture once per gate visibility change', async ()
   job.update()
   assert.equal(texture.needsUpdate, false)
   job.stop()
+})
+
+test('sparse fluence matches half the numerical energy derivative on a 3D slice', () => {
+  // Pair offsets have a unique major axis here. One source ray goes through
+  // a half-opaque voxel, and another lands exactly between two voxels.
+  const size = [7, 7, 7],
+    op = new Float32Array(343)
+  const at = (x, y, z) => x + 7 * (y + 7 * z)
+  const lamps = [
+    { cell: [0, 2, 2], power: 1.75 },
+    { cell: [3, 5, 4], power: 0.9 },
+  ]
+  op[at(2, 3, 3)] = 0.5
+  op[at(3, 4, 4)] = 0.75
+  const p = at(3, 3, 3)
+  const pairEnergy = (e) => e * (1.75 * cone(3, 1, 1) * 0.5 + (0.9 * cone(2, 1, 0) * (0.25 + 1)) / 2)
+  const eps = 1e-5
+  const derivative = (pairEnergy(eps) - pairEnergy(-eps)) / (2 * eps)
+  close(fluence(size, op, lamps, 4)[p], derivative / 2)
 })

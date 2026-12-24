@@ -104,10 +104,15 @@ export function bakeVolume(game, lamps) {
         Z = (z + 0.5) * pitch - TILE / 2
       const floor = game.floor(X, Z),
         roof = game.roof(X, Z)
-      const solid = game.wall(Math.floor(x / n), Math.floor(z / n))
+      const i = Math.floor(x / n),
+        j = Math.floor(z / n)
+      const kind = game.tile(i, j)
+      const solid = kind === '#' || kind === 'F'
+      const lintel =
+        kind === 'S' || kind === 'G' ? game.doorBottom(game.doors.find((d) => d.i === i && d.j === j)) : roof
       for (let y = 0; y < ny; y++) {
         const Y = minY + (y + 0.5) * pitch
-        if (solid || Y < floor || Y >= roof) opacity[index(x, y, z)] = 1
+        if (solid || Y < floor || Y >= roof || Y >= lintel) opacity[index(x, y, z)] = 1
       }
     }
   const sources = [[], []]

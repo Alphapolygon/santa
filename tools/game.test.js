@@ -100,3 +100,54 @@ test('inventory survives the lift, but level keys and failed attempts do not', a
   assert.equal(retry.player.hp, 65)
   assert.equal(retry.stage, 1)
 })
+
+test('bullet marks sit on the correct wall and floor, with a bounded count', () => {
+  const game = new Game()
+  game.units = []
+  game.player.yaw = Math.PI
+  game.player.ammo = 250
+  run(game, 0.29, { fire: true })
+  const m = game.marks[0]
+  assert.equal(m.nz, -1)
+  assert.ok(Math.abs(m.z - 16.5 * TILE) < 0.001)
+  game.player.pitch = -0.8
+  run(game, 0.42, { fire: true })
+  assert.equal(game.marks.at(-1).y, 0)
+  assert.equal(game.marks.at(-1).ny, 1)
+  run(game, 19, { fire: true })
+  assert.equal(game.marks.length, 96)
+})
+
+test('shooting a marked parcel detonates it only once and hits nearby enemies', () => {
+  const game = new Game()
+  const p = game.player
+  const box = game.parcels.find((b) => b.z === 13 * TILE)
+  const target = game.units.find((e) => e.type === 'e')
+  game.units = [target]
+  Object.assign(target, { x: box.x + 2, z: box.z })
+  p.yaw = Math.atan2(box.x - p.x, p.z - box.z)
+  run(game, 0.3, { fire: true })
+  assert.ok(box.dead)
+  assert.ok(target.dead)
+  assert.equal(game.kills, 1)
+  assert.equal(p.hp, 100)
+  assert.ok(game.sparks.length > 50)
+  game.explode(box)
+  assert.equal(game.kills, 1)
+})
+test('difficulty changes incoming damage and keyboard aim stops at its limit', () => {
+  for (const [difficulty, hp] of [
+    [0, 89],
+    [1, 80],
+    [2, 73],
+  ]) {
+    const game = new Game()
+    game.units = []
+    game.player.armor = 0
+    game.difficulty = difficulty
+    run(game, 1, { tilt: 1 })
+    assert.equal(game.player.pitch, 0.82)
+    game.damage(20)
+    assert.equal(game.player.hp, hp)
+  }
+})

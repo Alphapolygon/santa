@@ -3,8 +3,7 @@ import { TILE } from '../src/levels.js'
 
 // Play via movement/fire/use only. Aiming here is the same yaw and pitch
 // adjustment the mouse would apply, with no simulation or inventory cheats.
-export function play(stage, route, maxTime = 90, onTick = null) {
-  const game = new Game(stage)
+export function play(stage, route, maxTime = 90, onTick = null, game = new Game(stage)) {
   game.mode = 'play'
   const p = game.player
   const dist = (o) => Math.hypot(o.x - p.x, o.z - p.z)
@@ -13,7 +12,7 @@ export function play(stage, route, maxTime = 90, onTick = null) {
   for (let t = 0; t < 120 * maxTime && game.mode !== 'won' && game.mode !== 'dead'; t++) {
     const [i, j] = route[Math.min(index, route.length - 1)]
     const point = { x: i * TILE, z: j * TILE }
-    if (dist(point) < 0.49) index++
+    if (dist(point) < 0.49 && index < route.length) index++
     onTick?.(game, t, index)
     if (t % 15 === 0 && game.mode === 'play') game.use()
     const targets = game.units.filter((e) => !e.dead && dist(e) < 14 && game.visible(p, e))
@@ -92,5 +91,30 @@ export const routes = [
     [12, 7],
     [12, 4],
     [12, 1],
+  ],
+]
+
+// Alternative paths from spawn, used by the stair and shortcut tests.
+export const shortcuts = [
+  [
+    [9, 11],
+    [3, 11],
+    [3, 6],
+    [6, 6],
+    [6, 7],
+    [9, 7],
+  ],
+  [
+    [11, 16],
+    [17, 16],
+    [17, 15],
+    [19, 15],
+    [19, 11],
+    [18, 11],
+    [18, 9],
+    [17, 9],
+    [17, 7],
+    [13, 7],
+    [11, 7],
   ],
 ]

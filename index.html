@@ -42,6 +42,22 @@
         letter-spacing: 2px;
         pointer-events: none;
       }
+      #rotate {
+        display: none;
+      }
+      @media (pointer: coarse) and (aspect-ratio < 1/1) {
+        #rotate {
+          display: grid;
+          position: fixed;
+          inset: 0;
+          background: #130b21ed;
+          place-content: center;
+          text-align: center;
+          letter-spacing: 2px;
+          line-height: 2;
+          padding: 1em;
+        }
+      }
       #status[hidden] {
         display: none;
       }
@@ -54,6 +70,7 @@
       aria-label="Slay Bells. Click or press Enter to play. Move with WASD, look with the mouse, fire with left click or Space, and use doors and lifts with E."
     ></canvas>
     <div id="status" role="status">LOADING SLAY BELLS</div>
+    <div id="rotate">SLAY BELLS<br />Rotate to landscape to play</div>
     <script>
       function failed() {
         const status = document.getElementById('status')

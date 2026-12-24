@@ -2,6 +2,8 @@
 
 [Play on GitHub Pages](https://alphapolygon.github.io/santa/)
 
+[![Slay Bells title screen with Frostgate in the background](docs/frostgate.png)](https://alphapolygon.github.io/santa/)
+
 Santa descends into Frostgate with a brass hand cannon. Find the star key, raise the gate and reach the lift. The side chambers contain a double-barrel shotgun and supplies. Look for an oddly lit section of wall.
 
 In Bell Foundry, use the freight platform to reach the upper gallery. In Midnight Vault, defeat the crowned Krampus before boarding the last elevator. Weapons and supplies travel with you. Dying lets you restart the current level with the inventory you brought into it.
@@ -25,7 +27,32 @@ In Bell Foundry, use the freight platform to reach the upper gallery. In Midnigh
 | Adjust settings while paused           | Arrow keys or pointer        |
 | Retry or advance at the results screen | Click or Enter               |
 
-If pointer capture is unavailable, hold the right mouse button and drag to turn. A desktop keyboard and mouse are recommended.
+If pointer capture is unavailable, hold the right mouse button and drag to turn. Use Page Up and Page Down to look vertically and Home to level the view. Press P or Esc to adjust difficulty, sensitivity, field of view, volume, inverted aim, movement effects and flash intensity. Options persist in this browser. Progress lasts until you close or reload the page.
+
+On a touchscreen, rotate to landscape. Drag on the left to move, pushing farther to sprint. Drag on the right to aim or drag FIRE to aim while shooting. Hold MAP to see the areas you have explored.
+
+## Combat and exploration
+
+- The Jingle Gun fires fast, accurate rounds. The Yuleshot fires a spread of nine pellets. Swing the candy cane to interrupt nearby enemies and conserve ammunition.
+- Shoot a red skull parcel from cover. Either side can trigger a blast. Nearby enemies and Santa take damage if they have a clear line to the explosion.
+- Collect a gold key on each floor. The explored map shows supplies in blue, the key and gate in gold, the exit lift in green and discovered secret passages in violet. Stripes indicate stairs.
+- Frostgate, Bell Foundry and Midnight Vault each have two secrets. The first two levels include hidden staircases that loop from a lower room back to the central hall.
+
+![Four enemy animation sequences and Santa at five health levels](docs/animation.png)
+
+[Download the transparent sprite atlas](docs/enemies.png). The four enemy types have 13 original 64×64 frames each. Each row has four idle frames, four walking frames, two attack frames and three death frames. The last encounter gives Krampus a crown and a second attack phase.
+
+## Level design
+
+The character grids in `src/levels.js` define room layouts. Each cell is 3.2 metres wide. The `zones` rectangles specify floor heights, optional end heights, stair directions and ceiling heights. Each flight has eight risers. The renderer, collision detection, map and lighting volume share these heights.
+
+| Symbol        | Object                                         |
+| ------------- | ---------------------------------------------- |
+| #, F, T, X    | Wall, furnace, pine, explosive parcel          |
+| @, e, s, n, D | Santa, dark elf, Frostbite, tin guard, Krampus |
+| k, G, S       | Star key, gate, secret wall                    |
+| U, L          | Freight platform, exit lift                    |
+| h, a, b, w    | Health, ammunition, armor, shotgun             |
 
 ## Run locally
 
@@ -41,10 +68,22 @@ A sparse CPU pass evaluates the pair-energy derivative directly from lit voxels.
 
 The material shader in `src/materials.js` combines the volume with procedural noise and moving projectile lights. Its Three.js Shading Language implementation uses hashing and interpolation techniques from [shader-art-coding](https://github.com/gokayfem/shader-skills).
 
+The simulation and rendered geometry share the opening height of each gate. The light worker takes four steps per opening to keep the volume updates bounded. Dynamic light slots follow the nearest hostile projectiles and briefly illuminate surfaces around an exploding parcel.
+
+## GitHub Pages
+
+The published site serves the root of `main` directly. Keep `.nojekyll`, `index.html`, `src/`, `effects/` and `vendor/` together. All game paths are relative, including the module worker. The game supports the repository subpath and needs no server API.
+
 ## Browser checks
 
 The screenshot tool starts a temporary server on the loopback interface and uses an installed Chrome. Captures go into the ignored `shots/` directory.
 
 - `node tools/shot.mjs controls verify` checks sprinting, shooting, pause, resume, and a 4:3 automap view.
-- `node tools/shot.mjs fallback gl` forces the WebGL 2 backend.
+- `node tools/shot.mjs drag drag` exercises right-button aiming without pointer lock.
+- `node tools/shot.mjs fallback gl` forces WebGL 2. Use `node tools/shot.mjs stages advance 2 gl` to check the level transitions and retry screen on that backend.
 - `node tools/shot.mjs krampus run 32.11` replays the test route up to the encounter beyond the star gate.
+- `node tools/shot.mjs stairs run 8.44 0 stairs` plays the alternative route into the cellar.
+- `node tools/shot.mjs touch touch` checks two-finger movement, shooting and aiming in Chrome mobile emulation.
+- `node tools/shot.mjs worker worker` verifies light transmission through a moving gate.
+- `node tools/shot.mjs animation sprites` checks the animation frames and writes a transparent sprite atlas to `shots/enemies.png`.
+- `node tools/shot.mjs published live` opens the public Pages site, walks and fires.

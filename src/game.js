@@ -13,6 +13,7 @@ const ease = (a, b, dt) => a + (b - a) * (1 - Math.exp(-dt * 20))
 
 export class Game {
   constructor(stage = 0, sound = () => {}) {
+    this.difficulty = 1
     this.sound = sound
     this.level = levels[stage]
     this.zones = sectors(this.level)
@@ -22,10 +23,12 @@ export class Game {
     this.time = this.kills = this.secrets = 0
     this.units = []
     this.props = []
+    this.parcels = []
     this.platforms = []
     this.loot = []
     this.shots = []
     this.sparks = []
+    this.marks = []
     this.doors = []
     this.player = {
       radius: 0.35,
@@ -64,6 +67,7 @@ export class Game {
         if ('SG'.includes(type)) this.doors.push({ ...pos, i, j, open: 0 })
         if (type === 'L') this.lift = pos
         if (type === 'U') this.platforms.push({ ...pos, i, j, height: 0, target: 0, upper: 2.4 })
+        if (type === 'X') this.parcels.push({ ...pos, radius: 0.54, height: 1.55 })
         if (type === 'T') this.props.push({ ...pos, radius: 0.58 })
       }),
     )
@@ -102,10 +106,17 @@ export class Game {
   tile(i, j) {
     return this.level.map[j]?.[i] ?? '#'
   }
-  wall(i, j) {
+  doorBottom(door) {
+    return this.ground(door) + door.open * 4.3
+  }
+  // Body movement requires clearance. A ray only needs a gap at its height.
+  wall(i, j, rayY) {
     const type = this.tile(i, j)
     if (type === '#' || type === 'F') return true
-    if (type === 'G' || type === 'S') return this.doors.some((d) => d.i === i && d.j === j && d.open < 0.85)
+    if (type === 'G' || type === 'S') {
+      const d = this.doors.find((d) => d.i === i && d.j === j)
+      return rayY === undefined ? d.open < 0.85 : rayY >= this.doorBottom(d)
+    }
     return false
   }
 
@@ -145,6 +156,7 @@ export class Game {
       }
       separate(this.player)
       this.props.forEach(separate)
+      this.parcels.forEach(separate)
       this.units.forEach(separate)
       body[axis] = clamp(body[axis], Math.min(before, before + delta), Math.max(before, before + delta))
     }
@@ -157,7 +169,7 @@ export class Game {
     for (let i = 1; i < n; i++) {
       const x = a.x + ((b.x - a.x) * i) / n,
         z = a.z + ((b.z - a.z) * i) / n
-      if (this.wall(grid(x), grid(z)) || this.floor(x, z) > y + (rise * i) / n) return false
+      if (this.wall(grid(x), grid(z), y + (rise * i) / n) || this.floor(x, z) > y + (rise * i) / n) return false
     }
     return true
   }
@@ -171,16 +183,20 @@ export class Game {
     const p = this.player
     for (const item of this.loot) {
       if (item.taken || distance(p, item) > 1.05) continue
+      let reward = loot[item.type]
       switch (item.type) {
         case 'h':
           if (p.hp >= 100) continue
+          reward = '+' + Math.min(25, 100 - p.hp) + ' HEALTH'
           p.hp = Math.min(100, p.hp + 25)
           break
         case 'b':
           if (p.armor >= 100) continue
+          reward = '+' + Math.min(50, 100 - p.armor) + ' ARMOR'
           p.armor = Math.min(100, p.armor + 50)
           break
         case 'a':
+          reward = (p.ammo < 250 ? '+' + Math.min(30, 250 - p.ammo) + ' ROUNDS   ' : '') + '+4 SHELLS'
           p.ammo = Math.min(250, p.ammo + 30)
           p.shells += 4
           break
@@ -195,7 +211,7 @@ export class Game {
       }
       this.sound(p, 'pickup', item, 0.45)
       item.taken = true
-      this.say(loot[item.type])
+      this.say(reward)
     }
   }
 
@@ -321,6 +337,7 @@ export class Game {
 
   damage(amount, source) {
     if (this.hurt > 0.32 || this.mode !== 'play') return
+    amount = Math.round(amount * [0.55, 1, 1.35][this.difficulty])
     const p = this.player,
       absorbed = Math.min(p.armor, Math.ceil(amount * 0.55))
     if (source) this.hurtFrom = Math.atan2(source.x - p.x, p.z - source.z)
@@ -369,6 +386,71 @@ export class Game {
     }
     if (!hits.length) this.sound(p, 'ice', p, 0.17, 0.73)
   }
+  explode(box) {
+    if (box.dead) return
+    box.dead = true
+    this.revision = null
+    box.blastAt = this.time
+    box.y = this.ground(box) + 0.76
+    this.sound(this.player, 'blast', box, 1, 0.6)
+    this.burst(box, 0xff6722, 92, 2.1)
+    this.burst(box, 0xdb1c32, 37, 1.4)
+    const power = (target) => {
+      const d = Math.hypot(distance(box, target), this.ground(target) - this.ground(box))
+      return d < 5.8 && this.visible(box, target) ? 1 - d / 5.8 : 0
+    }
+    const hit = power(this.player)
+    if (hit > 0) this.damage(Math.ceil(38 * hit), box)
+    for (const enemy of this.units) {
+      if (enemy.dead) continue
+      const amount = power(enemy)
+      if (amount > 0)
+        this.strike(enemy, Math.ceil(amount * 180), { x: enemy.x, y: this.ground(enemy) + 0.85, z: enemy.z })
+    }
+    for (const other of this.parcels) if (!other.dead && power(other) > 0.17) this.explode(other)
+  }
+
+  impact(b, dt) {
+    const type = this.tile(grid(b.x), grid(b.z))
+    if ('SGUL'.includes(type)) return
+    const mark = {
+      x: b.x,
+      y: b.y,
+      z: b.z,
+      nx: 0,
+      ny: 0,
+      nz: 0,
+      size: b.friendly ? 0.2 : 0.38,
+      angle: (this.time * 29) % 6.28,
+    }
+    // Trace backwards from the penetration point. When two cell boundaries
+    // were crossed in a single step, the last one entered the solid tile.
+    if (type === '#' || type === 'F') {
+      const tx = b.vx ? (b.x - TILE * (grid(b.x) - Math.sign(b.vx) * 0.5)) / b.vx : Infinity
+      const tz = b.vz ? (b.z - TILE * (grid(b.z) - Math.sign(b.vz) * 0.5)) / b.vz : Infinity
+      const t = Math.min(tx, tz)
+      if (t < 0 || t > dt) return
+      if (tx < tz) mark.nx = -Math.sign(b.vx)
+      else mark.nz = -Math.sign(b.vz)
+      mark.x -= b.vx * t
+      mark.y -= b.vy * t
+      mark.z -= b.vz * t
+    } else {
+      const floor = this.ground(b),
+        roof = this.roof(b.x, b.z)
+      if (!b.vy || (b.y >= floor && b.y <= roof)) return
+      mark.ny = b.y < floor ? 1 : -1
+      mark.y = mark.ny > 0 ? floor : roof
+      const t = (b.y - mark.y) / b.vy
+      if (t < 0 || t > dt) return
+      mark.x -= b.vx * t
+      mark.z -= b.vz * t
+      if (mark.ny > 0 && this.ground(mark) !== floor) return
+    }
+    this.marks.push(mark)
+    if (this.marks.length > 96) this.marks.shift()
+    return mark
+  }
   projectiles(dt) {
     const p = this.player
     for (const b of this.shots) {
@@ -377,14 +459,26 @@ export class Game {
       b.z += b.vz * dt
       b.y += b.vy * dt
       if (
-        this.wall(grid(b.x), grid(b.z)) ||
+        this.wall(grid(b.x), grid(b.z), b.y) ||
         b.y < this.ground(b) ||
         b.y > this.roof(b.x, b.z) ||
         this.props.some((o) => distance(b, o) < 0.31)
       ) {
         // Spawn sparks on the incoming side of the solid surface.
-        this.burst({ x: b.x - b.vx * dt, z: b.z - b.vz * dt, y: b.y - b.vy * dt }, b.tint, b.friendly ? 9 : 18)
+        const mark = this.impact(b, dt)
+        const point = mark
+          ? { x: mark.x + mark.nx * 0.06, y: mark.y + mark.ny * 0.06, z: mark.z + mark.nz * 0.06 }
+          : { x: b.x - b.vx * dt, z: b.z - b.vz * dt, y: b.y - b.vy * dt }
+        this.burst(point, b.tint, b.friendly ? 9 : 18)
         b.life = 0
+        continue
+      }
+      const parcel = this.parcels.find(
+        (o) => !o.dead && distance(o, b) < o.radius + 0.1 && b.y < this.ground(o) + o.height,
+      )
+      if (parcel) {
+        b.life = 0
+        this.explode(parcel)
         continue
       }
       if (b.friendly) {
@@ -433,7 +527,12 @@ export class Game {
           if (next[n] !== -1) continue
           const x = n % w,
             z = Math.floor(n / w)
-          if (this.wall(x, z) || this.tile(x, z) === 'T') continue
+          if (
+            this.wall(x, z) ||
+            this.tile(x, z) === 'T' ||
+            (this.tile(x, z) === 'X' && this.parcels.some((o) => !o.dead && here(o) === n))
+          )
+            continue
           next[n] = id
           todo.push(n)
         }
@@ -481,10 +580,10 @@ export class Game {
       if (e.wind <= 0) {
         this.sound(p, 'ice', e, 0.58, e.type === 'D' ? 0.64 : 1)
         e.flash = 0.17
-        e.cooldown = e.rate
+        e.cooldown = e.rate * [1.25, 1, 0.82][this.difficulty]
         if (e.boss) {
           e.volley++
-          if (e.hp < e.maxHp / 2) e.cooldown = 0.97
+          if (e.hp < e.maxHp / 2) e.cooldown *= 0.97 / e.rate
         }
         const y = this.ground(e) + e.height * 0.58,
           slope = (p.eye + 1.03 - y) / Math.max(0.05, d)
@@ -537,6 +636,7 @@ export class Game {
     for (const k of ['cool', 'hurt', 'hit', 'notice', 'kick'])
       this[k] = Math.max(0, this[k] - dt * (k === 'kick' ? 5 : 1))
     p.yaw += input.turn * dt * 2.48
+    if (input.tilt) p.pitch = clamp(p.pitch + input.tilt * dt * 1.6, -0.82, 0.82)
     const s = Math.sin(p.yaw),
       c = Math.cos(p.yaw)
     const speed = (input.run ? 8.6 : 5.7) / Math.max(1, Math.hypot(input.right, input.forward))

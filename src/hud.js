@@ -96,7 +96,7 @@ function panel(g, x, y, w, h, red = false) {
   bar(red ? '#ff6439' : '#453044', left + 3, y + 2, w - 6, 1)
 }
 
-export function drawHud(g, game, t) {
+export function drawHud(g, game, t, touch = false) {
   const w = g.canvas.width,
     h = g.canvas.height,
     x = Math.floor(w / 2),
@@ -169,11 +169,13 @@ export function drawHud(g, game, t) {
     if (Math.hypot(p.x - game.lift.x, p.z - game.lift.z) < 1.55) prompt = '[E] USE LIFT'
     const lift = game.platformAction()
     if (lift) prompt = (['MOVING', 'STEP ON LIFT'].includes(lift.action) ? '' : '[E] ') + lift.action
+    if (touch) prompt = prompt.replace('[E] ', '')
     if (prompt) {
       panel(g, x, 210, prompt.length * 6 + 20, 19)
       center(prompt, 216)
     }
-    if (p.key && !game.doors.some((d) => d.type === 'G' && d.active)) letters(g, 'STAR KEY', w - 44, 18, gold)
+    if (p.key && !game.doors.some((d) => d.type === 'G' && d.active))
+      letters(g, 'STAR KEY', w - (touch ? 112 : 44), 18, gold)
     const boss = game.boss
     if (boss?.alert && !boss.dead) {
       const size = Math.min(w - 32, 226)
@@ -231,10 +233,10 @@ export function drawHud(g, game, t) {
         center(game.nextName, 175, ramp.ivory, 2, 1, 2)
       }
     }
-    if (mode === 'paused') optionsPanel(g)
+    if (mode === 'paused') optionsPanel(g, touch)
   }
   const action = {
-    ready: 'CLICK TO PLAY',
+    ready: touch ? 'TAP TO PLAY' : 'CLICK TO PLAY',
     paused: 'RESUME',
     dead: 'TRY AGAIN',
     won: game.hasNext ? 'NEXT LEVEL' : 'PLAY AGAIN',
@@ -247,8 +249,12 @@ export function drawHud(g, game, t) {
   rect('#100b1bd6', x - 169, 277, 338, 16)
   center(
     mode === 'paused'
-      ? 'TAB MAP   V CANE   M MUTE   1/2 GUNS   F FULLSCREEN'
-      : 'WASD MOVE   MOUSE AIM   LMB FIRE   SHIFT RUN   E USE',
+      ? touch
+        ? 'TAP ARROWS TO ADJUST OPTIONS'
+        : 'TAB MAP   V CANE   M MUTE   1/2 GUNS   F FULLSCREEN'
+      : touch
+        ? 'LEFT MOVE    RIGHT AIM    DRAG FIRE TO AIM'
+        : 'WASD MOVE   MOUSE AIM   LMB FIRE   SHIFT RUN   E USE',
     281,
     ivory,
   )

@@ -1,5 +1,7 @@
 import * as T from '../vendor/three.webgpu.min.js'
 import { options } from './options.js'
+import { makeMarks } from './marks.js'
+import { parcels } from './parcels.js'
 import { dungeon } from './dungeon.js'
 
 import { sprite, paint } from './art.js'
@@ -105,6 +107,7 @@ export function makeView(game) {
     game.level.theme === 'ice' ? 0.039 : 0.049,
   )
 
+  const marks = makeMarks(scene)
   const fx = effects(scene)
   const lights = dungeon(scene, game)
   const { c, oval } = paint(32)
@@ -122,6 +125,7 @@ export function makeView(game) {
     scene.add(o)
     return o
   }
+  const boxes = parcels(scene, game, shadow)
   const tree = sprite(pine(), 2.3, 3.45)
   for (const prop of game.props) {
     const o = tree.clone()
@@ -159,7 +163,7 @@ export function makeView(game) {
     )
 
     lights(t)
-    for (const d of game.doors) d.obj.position.y = game.ground(d) + 2.1 + d.open * 4.3
+    for (const d of game.doors) d.obj.position.y = game.doorBottom(d) + 2.1
     for (const item of game.loot) {
       item.obj.visible = !item.taken
       item.obj.position.y = game.ground(item) + 0.64 + 0.08 * Math.sin(t * 3 + item.x)
@@ -170,6 +174,8 @@ export function makeView(game) {
       lights.tint(e.obj, t)
       e.shadow.position.set(e.x, game.ground(e) + 0.018, e.z)
     }
+    boxes(t)
+    marks(game)
     fx(game)
   }
   function dispose() {
@@ -185,6 +191,7 @@ export function makeView(game) {
       if (!m.userData.sharedAnimation) m.map?.dispose()
       m.dispose()
     }
+    boxes.dispose()
     lights.dispose()
     scene.clear()
   }

@@ -1,3 +1,4 @@
+import { options } from './options.js'
 import { lightUpdates } from './light-updates.js'
 import { iceArt } from './vault.js'
 import { iron } from './foundry.js'
@@ -246,7 +247,7 @@ export function lightField(game, lamps) {
   const kick = uniform(0)
   const distance = q.sub(cameraPosition).length()
   const flash = kick.mul(3).add(0.43).div(distance.mul(distance).mul(0.08).add(1))
-  // Four moving light probes follow the closest hostile projectiles.
+  // Four moving lights prioritize brief explosions and then nearby hostile shots.
   const movers = Array.from({ length: 4 }, () => ({
     pos: uniform(new T.Vector3()),
     tint: uniform(new T.Color(0)),
@@ -317,6 +318,8 @@ export function lightField(game, lamps) {
       const p = game.player
       const d = (b) => (b.x - p.x) ** 2 + (b.z - p.z) ** 2
       const incoming = game.shots.filter((b) => !b.friendly).sort((a, b) => d(a) - d(b))
+      const blasts = game.parcels.filter((b) => b.dead && game.time - b.blastAt < 0.48)
+      incoming.unshift(...blasts)
       movers.forEach(({ pos, tint }, i) => {
         const b = incoming[i]
         if (!b) {
@@ -324,7 +327,10 @@ export function lightField(game, lamps) {
           return
         }
         pos.value.set(b.x, b.y, b.z)
-        tint.value.setHex(b.tint).multiplyScalar(3.2)
+        if (b.blastAt !== undefined) {
+          const fade = 1 - (game.time - b.blastAt) / 0.48
+          tint.value.setHex(0xff7c1d).multiplyScalar((options.dim ? 3 : 38) * fade * fade)
+        } else tint.value.setHex(b.tint).multiplyScalar(3.2)
       })
       updates.update()
     },

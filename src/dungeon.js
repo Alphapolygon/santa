@@ -147,6 +147,33 @@ export function dungeon(scene, game) {
       }
       const strip = i === game.level.aisle && j > 4
       if (zone.dir) {
+        if (zone.dir === 'E') {
+          const slope = zone.top - zone.base
+          const length = Math.hypot(TILE, slope)
+          for (const side of [-1, 1]) {
+            const railZ = z + side * (TILE / 2 - 0.13)
+            for (const h of [0.26, 1.04]) {
+              block(
+                'trim',
+                x,
+                (zone.base + zone.top) * 0.5 + h,
+                railZ,
+                length,
+                0.105,
+                0.15,
+                Math.atan2(slope, TILE),
+              )
+            }
+            for (const t of [-0.4, 0, 0.4]) {
+              const y = zone.base + slope * (0.5 + t)
+              block('pillar', x + TILE * t, y + 0.44, railZ, 0.16, 1.24, 0.17)
+              block('arch', x + TILE * t, y + 1.12, railZ, 0.21, 0.18, 0.21)
+            }
+          }
+          if (Math.min(zone.base, zone.top) < 0) {
+            for (const side of [-1, 1]) lamp(i, j + side * 0.385)
+          }
+        }
         for (let n = 0; n < RISERS; n++) {
           const alongZ = zone.dir === 'N' || zone.dir === 'S'
           const offset = ((n + 0.5) / RISERS - 0.5) * TILE
@@ -191,7 +218,9 @@ export function dungeon(scene, game) {
       }
       if (ch === 'L' || ch === 'k' || ch === 'w') lamp(i, j, true)
       if (ch === 'G') for (const s of [-1, 1]) lamp(i + s * 0.98, j + 0.62)
-      if (ch === 'S') lamp(i + 0.65, j, true)
+      if (ch === 'S') {
+        for (const [u, v] of neighbors) lamp(i + u * 0.67 + v * 0.32, j + v * 0.67 + u * 0.32, true)
+      }
       if (ch === 'T') lamp(i, j)
       if (ch === 'h') lamp(i, j)
       for (const s of [-1, 1]) {
@@ -204,7 +233,7 @@ export function dungeon(scene, game) {
           if ((j + i) % 3 !== 1) lamp(i + s * 0.33, j)
         }
       }
-      if (!ice && game.tile(i, j - 1) === '#' && i % 3 !== 0 && ch !== 'L') {
+      if (!ice && !zone.dir && ch !== 'S' && game.tile(i, j - 1) === '#' && i % 3 !== 0 && ch !== 'L') {
         const flag = hanging.clone()
         flag.position.set(x, base + 2.38, z - 1.42)
         scene.add(flag)
