@@ -166,7 +166,7 @@ function bell() {
 export function foundry(scene, game, lamps) {
   const brass = bell(),
     bells = []
-  for (const [x, z, size] of [
+  for (const [x, z, size] of game.level.bells ?? [
     [11, 16, 0.91],
     [9, 14, 0.62],
     [13, 14, 0.62],

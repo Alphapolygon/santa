@@ -4,9 +4,22 @@
 
 [![Slay Bells title screen with Frostgate in the background](docs/frostgate.png)](https://alphapolygon.github.io/santa/)
 
-Santa descends into Frostgate with a brass hand cannon. Find the star key, raise the gate and reach the lift. The side chambers contain a double-barrel shotgun and supplies. Look for an oddly lit section of wall.
+Santa descends into Frostgate with a brass hand cannon. Find the star key, raise the gate and reach the lift. The side chambers contain a double-barrel shotgun and supplies. To search for a secret, walk right up to a wall, face it and press E. There is no prompt for hidden doors.
 
 In Bell Foundry, use the freight platform to reach the upper gallery. In Midnight Vault, defeat the crowned Krampus before boarding the last elevator. Weapons and supplies travel with you. Dying lets you restart the current level with the inventory you brought into it.
+
+## Campaign
+
+| Floor | Name           | Route                                                            |
+| ----- | -------------- | ---------------------------------------------------------------- |
+| 01    | Frostgate      | Look for a way upstairs in the east wing.                        |
+| 02    | Bell Foundry   | Call the freight lift to reach the counterweight room.           |
+| 03    | Candle Crypt   | Search the east aisle, then climb the western stairs.            |
+| 04    | Winter Garden  | Ride the western lift and cross to the other side of the garden. |
+| 05    | Chainworks     | Look beyond the furnace stacks for a platform up to the catwalk. |
+| 06    | Glass Bastion  | Take cover below the bridge and circle the high galleries.       |
+| 07    | Black Choir    | Explore the west loft before the north sanctuary.                |
+| 08    | Midnight Vault | Find the star in the high battery and take down Krampus.         |
 
 ## Controls
 
@@ -36,7 +49,7 @@ On a touchscreen, rotate to landscape. Drag on the left to move, pushing farther
 - The Jingle Gun fires fast, accurate rounds. The Yuleshot fires a spread of nine pellets. Swing the candy cane to interrupt nearby enemies and conserve ammunition.
 - Shoot a red skull parcel from cover. Either side can trigger a blast. Nearby enemies and Santa take damage if they have a clear line to the explosion.
 - Collect a gold key on each floor. The explored map shows supplies in blue, the key and gate in gold, the exit lift in green and discovered secret passages in violet. Stripes indicate stairs.
-- Frostgate, Bell Foundry and Midnight Vault each have two secrets. The first two levels include hidden staircases that loop from a lower room back to the central hall.
+- All eight floors have two hidden doors each. The first two levels include hidden staircases that loop from a lower room back to the central hall.
 
 ![Four enemy animation sequences and Santa at five health levels](docs/animation.png)
 
@@ -60,6 +73,8 @@ Serve the repository over HTTP on localhost, for example with `python -m http.se
 
 Three.js r180 is vendored in `vendor/` under its MIT license. The textures, sprites, and weapon art are generated locally in JavaScript. The six sound effects in `effects/` were made with Sound. For development, run `npm ci`, then `node --test` for the simulations. With Chrome installed, `node tools/shot.mjs example play` captures the game while moving and firing.
 
+The original floor grids are extended in `src/layouts.js`. This file also builds the five additional layouts from room, staircase and object coordinates. The raised firing positions in `src/balconies.js` have their own upper surfaces. The space below is traversable and protected from fire through the deck.
+
 ## 3D light transport
 
 `src/fluence.js` adapts the supplied 2D emission and opacity calculation for a 3D dungeon. Each of six cube faces covers a pyramid of directions. The weight of a cell is its clipped rectangular solid angle. Together the faces cover 4π steradians on each shell.
@@ -69,6 +84,8 @@ A sparse CPU pass evaluates the pair-energy derivative directly from lit voxels.
 The material shader in `src/materials.js` combines the volume with procedural noise and moving projectile lights. Its Three.js Shading Language implementation uses hashing and interpolation techniques from [shader-art-coding](https://github.com/gokayfem/shader-skills).
 
 The simulation and rendered geometry share the opening height of each gate. The light worker takes four steps per opening to keep the volume updates bounded. Dynamic light slots follow the nearest hostile projectiles and briefly illuminate surfaces around an exploding parcel.
+
+The shadow shader uses a small dynamic atlas for the six closest priority enemies. Their current animation masks are projected from a nearby lamp, projectile, blast or muzzle flash onto the receiving geometry. This is a bounded approximation for sprite characters. The volume handles static occlusion by walls, platforms and balconies.
 
 ## GitHub Pages
 
@@ -80,8 +97,8 @@ The screenshot tool starts a temporary server on the loopback interface and uses
 
 - `node tools/shot.mjs controls verify` checks sprinting, shooting, pause, resume, and a 4:3 automap view.
 - `node tools/shot.mjs drag drag` exercises right-button aiming without pointer lock.
-- `node tools/shot.mjs fallback gl` forces WebGL 2. Use `node tools/shot.mjs stages advance 2 gl` to check the level transitions and retry screen on that backend.
-- `node tools/shot.mjs krampus run 32.11` replays the test route up to the encounter beyond the star gate.
+- `node tools/shot.mjs fallback gl` forces WebGL 2. Use `node tools/shot.mjs stages advance 7 gl` to check the level transitions and retry screen on that backend.
+- `node tools/shot.mjs krampus run 49.8` replays the test route up to the encounter beyond the star gate.
 - `node tools/shot.mjs stairs run 8.44 0 stairs` plays the alternative route into the cellar.
 - `node tools/shot.mjs touch touch` checks two-finger movement, shooting and aiming in Chrome mobile emulation.
 - `node tools/shot.mjs worker worker` verifies light transmission through a moving gate.

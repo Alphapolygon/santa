@@ -24,7 +24,7 @@ test('ride the Bell Foundry freight platform up and down and reach the exit', ()
 
 test('Midnight Vault is winnable and requires defeating Krampus', () => {
   let refused = false
-  const game = play(2, routes[2], 90, (game, t) => {
+  const game = play(routes.length - 1, routes.at(-1), 90, (game, t) => {
     if (t === 0) {
       const p = game.player
       const origin = { x: p.x, z: p.z }
@@ -53,7 +53,14 @@ for (const [stage, route] of shortcuts.entries())
     assert.equal(game.waypoint, route.length)
   })
 
-test('campaign can be completed in one run with inventory carried through both exits', async () => {
+for (let i = 2; i < routes.length - 1; i++)
+  test('complete intermediate floor ' + (i + 1), () => {
+    const game = play(i, routes[i], 125)
+    assert.equal(game.mode, 'won', 'Stalled at waypoint ' + game.waypoint)
+    assert.ok(game.player.key)
+  })
+
+test('campaign can be completed in one run with inventory carried across all eight floors', async () => {
   const { Campaign } = await import('../src/campaign.js')
   const campaign = new Campaign()
   let game = campaign.enter()

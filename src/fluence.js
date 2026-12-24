@@ -94,7 +94,7 @@ export function bakeVolume(game, lamps) {
   const n = 5,
     pitch = TILE / n,
     minY = -3.2
-  const size = [game.level.map[0].length * n, 16, game.level.map.length * n]
+  const size = [game.level.map[0].length * n, 20, game.level.map.length * n]
   const [nx, ny, nz] = size
   const opacity = new Float32Array(nx * ny * nz)
   const index = (x, y, z) => x + nx * (y + ny * z)
@@ -112,7 +112,8 @@ export function bakeVolume(game, lamps) {
         kind === 'S' || kind === 'G' ? game.doorBottom(game.doors.find((d) => d.i === i && d.j === j)) : roof
       for (let y = 0; y < ny; y++) {
         const Y = minY + (y + 0.5) * pitch
-        if (solid || Y < floor || Y >= roof || Y >= lintel) opacity[index(x, y, z)] = 1
+        if (solid || Y < floor || Y >= roof || Y >= lintel || game.hitsDeck(X, Y, Z))
+          opacity[index(x, y, z)] = 1
       }
     }
   const sources = [[], []]

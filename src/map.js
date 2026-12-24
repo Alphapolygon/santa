@@ -13,7 +13,7 @@ export function reveal(game) {
   for (let z = j - 6; z <= j + 6; z++)
     for (let x = i - 6; x <= i + 6; x++) {
       if (!game.chart[z] || game.wall(x, z)) continue
-      if (Math.hypot(z - j, x - i) < 1.6 || game.visible(p, { x: x * TILE, z: z * TILE })) game.chart[z][x] = 1
+      if (game.visible(p, { x: x * TILE, z: z * TILE })) game.chart[z][x] = 1
     }
 }
 

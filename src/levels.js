@@ -1,12 +1,26 @@
+import {
+  frostgate,
+  bellFoundry,
+  candleCrypt,
+  winterGarden,
+  chainworks,
+  glassBastion,
+  blackChoir,
+  midnight,
+} from './layouts.js'
 // Each cell spans 3.2 metres. North is -Z. @ starts looking north.
 export const TILE = 3.2
-export const levels = [
+const original = [
   {
     name: 'Frostgate',
     aisle: 9,
+    balconies: [
+      [6, 12.15, 'E', 'e', 3.3],
+      [12, 12.15, 'W', 'n', 3.3],
+    ],
     vaults: [[9, 10]],
     zones: [
-      [6, 11, 12, 16, 0, 0, null, 5.6],
+      [6, 11, 12, 16, 0, 0, null, 7.0],
       [6, 10, 12, 10, 0, 1.4, 'N'],
       [6, 0, 12, 9, 1.4],
       [13, 10, 19, 10, 0, 1.2, 'N'],
@@ -40,10 +54,14 @@ export const levels = [
   {
     name: 'Bell Foundry',
     aisle: 11,
+    balconies: [
+      [8, 13.3, 'E', 'n', 3.5],
+      [14, 13.3, 'W', 's', 3.5],
+    ],
     theme: 'forge',
     vaults: [[11, 11]],
     zones: [
-      [8, 12, 14, 20, 0, 0, null, 6.1],
+      [8, 12, 14, 20, 0, 0, null, 7.0],
       [8, 11, 14, 11, 0, 1.4, 'N', 6.1],
       [8, 0, 14, 10, 1.4],
       [2, 6, 6, 9, 2.4],
@@ -83,11 +101,15 @@ export const levels = [
     final: true,
     theme: 'ice',
     aisle: 12,
+    balconies: [
+      [9, 12.4, 'E', 'e', 4.38],
+      [15, 12.4, 'W', 's', 4.38],
+    ],
     vaults: [[12, 10]],
     zones: [
       [8, 17, 16, 20, 0, 0, null, 6.6],
       [10, 16, 14, 16, 0, 1.2, 'N', 6.6],
-      [0, 11, 24, 15, 1.2, 1.2, null, 6.6],
+      [0, 11, 24, 15, 1.2, 1.2, null, 7.4],
       [0, 16, 7, 16, 1.2],
       [17, 16, 24, 16, 1.2],
       [0, 7, 6, 9, 0],
@@ -122,6 +144,16 @@ export const levels = [
       '#########################',
     ],
   },
+]
+export const levels = [
+  frostgate(original[0]),
+  bellFoundry(original[1]),
+  candleCrypt(),
+  winterGarden(),
+  chainworks(),
+  glassBastion(),
+  blackChoir(),
+  midnight(original[2]),
 ]
 export const enemies = {
   e: { name: 'Dark elf', hp: 36, height: 1.65, radius: 0.38, speed: 2.4, damage: 8, rate: 1.7 },

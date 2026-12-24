@@ -194,7 +194,7 @@ try {
             const i = 9 * 5 + 2,
               j = 10,
               k = 6 * 5 + 2
-            resolve(data.data[(i + 105 * (j + k * 16)) * 4])
+            resolve(data.data[(i + data.size[0] * (j + k * data.size[1])) * 4])
           }
           worker.postMessage({
             stage: 0,

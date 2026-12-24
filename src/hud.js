@@ -158,14 +158,8 @@ export function drawHud(g, game, t, touch = false) {
       }
       g.restore()
     }
-    const nearby = game.doors.find((d) => !d.active && Math.hypot(d.x - p.x, d.z - p.z) < 3.2)
-    let prompt = nearby
-      ? nearby.type === 'S'
-        ? '[E] INSPECT WALL'
-        : p.key
-          ? '[E] UNLOCK GATE'
-          : 'STAR KEY NEEDED'
-      : ''
+    const nearby = game.doors.find((d) => d.type === 'G' && !d.active && Math.hypot(d.x - p.x, d.z - p.z) < 3.2)
+    let prompt = nearby ? (p.key ? '[E] UNLOCK GATE' : 'STAR KEY NEEDED') : ''
     if (Math.hypot(p.x - game.lift.x, p.z - game.lift.z) < 1.55) prompt = '[E] USE LIFT'
     const lift = game.platformAction()
     if (lift) prompt = (['MOVING', 'STEP ON LIFT'].includes(lift.action) ? '' : '[E] ') + lift.action

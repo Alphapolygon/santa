@@ -1,3 +1,5 @@
+import { chandeliers } from './chandeliers.js'
+import { buildBalconies } from './balconies.js'
 import { options } from './options.js'
 import { vault } from './vault.js'
 import { foundry } from './foundry.js'
@@ -218,9 +220,6 @@ export function dungeon(scene, game) {
       }
       if (ch === 'L' || ch === 'k' || ch === 'w') lamp(i, j, true)
       if (ch === 'G') for (const s of [-1, 1]) lamp(i + s * 0.98, j + 0.62)
-      if (ch === 'S') {
-        for (const [u, v] of neighbors) lamp(i + u * 0.67 + v * 0.32, j + v * 0.67 + u * 0.32, true)
-      }
       if (ch === 'T') lamp(i, j)
       if (ch === 'h') lamp(i, j)
       for (const s of [-1, 1]) {
@@ -274,6 +273,8 @@ export function dungeon(scene, game) {
     block('iron', lift.x, lift.upper * 0.5, lift.z - TILE / 2 - 0.15, TILE, lift.upper, 0.3)
     lamp(lift.i, lift.j, true)
   }
+  buildBalconies(game, block, lamps)
+  const candles = chandeliers(scene, game, lamps)
   const field = lightField(game, lamps)
   for (const lift of game.platforms) {
     const deck = new T.Mesh(cube, field.material('lift'))
@@ -305,9 +306,32 @@ export function dungeon(scene, game) {
     scene.add(edge)
   }
   for (const d of game.doors) {
-    const block = new T.Mesh(cube, field.material(d.type === 'S' ? 'wall' : ice ? 'clock' : 'gate'))
-    block.position.set(d.x, game.ground(d) + 2.1, d.z)
-    block.scale.set(TILE, 4.2, TILE)
+    const block = new T.Mesh(
+      cube,
+      field.material(
+        d.type === 'S'
+          ? forge
+            ? 'iron'
+            : ice && ((d.i + d.j) % 3 !== 1 || d.j === 16 || d.j === 10)
+              ? 'glass'
+              : 'wall'
+          : ice
+            ? 'clock'
+            : 'gate',
+      ),
+    )
+    const bottom = game.ground(d)
+    const adjacent = [
+      [1, 0],
+      [0, 1],
+      [-1, 0],
+      [0, -1],
+    ].filter(([u, v]) => !game.wall(d.i + u, d.j + v))
+    const height =
+      Math.max(game.roof(d.x, d.z), ...adjacent.map(([u, v]) => game.roof(d.x + u * TILE, d.z + v * TILE))) -
+      bottom
+    block.position.set(d.x, bottom + height / 2, d.z)
+    block.scale.set(TILE, height, TILE)
     scene.add(block)
     d.obj = block
   }
@@ -330,8 +354,9 @@ export function dungeon(scene, game) {
       l.deck.position.set(l.x, l.height - 0.1, l.z)
       l.sides.position.set(l.x, l.height - 0.2 - l.upper * 0.5, l.z)
     }
+    candles?.(t)
     animate?.(t)
-    field.update()
+    field.update(t)
     field.kick.value = options.dim ? 0 : game.kick ** 3
     for (const l of lamps)
       if (l.o) {

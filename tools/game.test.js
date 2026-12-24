@@ -151,3 +151,45 @@ test('difficulty changes incoming damage and keyboard aim stops at its limit', (
     assert.equal(game.player.hp, hp)
   }
 })
+
+test('a secret requires using the nearby face, not proximity or walking into it', () => {
+  const game = new Game()
+  game.units = []
+  const door = game.doors.find((d) => d.type === 'S' && d.j === 15)
+  const p = game.player
+  p.x = door.x + 3.1
+  p.z = door.z
+  p.yaw = -Math.PI * 0.5
+  game.use()
+  assert.ok(!door.active)
+  run(game, 0.8, { forward: 1 })
+  assert.ok(!door.active)
+  p.yaw = 0
+  game.use()
+  assert.ok(!door.active)
+  p.yaw = -Math.PI * 0.5
+  game.use()
+  assert.ok(door.active)
+  assert.equal(game.secrets, 1)
+  assert.equal(game.notice, 2)
+})
+
+test('balcony archers fire downhill, while their platform stops low shots and protects the space below', () => {
+  const g = new Game()
+  const e = g.units.find((e) => e.deck && e.type === 'e')
+  g.units = [e]
+  run(g, e.cooldown + 0.45, {})
+  assert.ok(g.shots.some((b) => !b.friendly && b.vy < 0 && b.y > 3))
+  run(g, 1.8, {})
+  assert.ok(g.player.hp < 100)
+  const health = e.hp
+  g.shots = []
+  Object.assign(g.player, { x: e.x, z: e.z })
+  assert.equal(g.visible(g.player, e), false)
+  for (const height of [1.36, e.deck.y - 0.14]) {
+    g.bolt(g.player, height, 0, 0, { speed: 1, damage: 100, tint: 0xff0088 })
+    g.projectiles(1 / 120)
+    assert.equal(e.hp, health)
+    assert.equal(g.shots.length, 1)
+  }
+})

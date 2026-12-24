@@ -1,3 +1,5 @@
+import { palette } from './palettes.js'
+import { castShadows } from './shadows.js'
 import { options } from './options.js'
 import { lightUpdates } from './light-updates.js'
 import { iceArt } from './vault.js'
@@ -242,11 +244,11 @@ export function lightField(game, lamps) {
     .mul(0.068)
     .add(sin(time.mul(7)).mul(0.045))
     .add(1)
-  const torch = light.r.pow(2.1).mul(flicker)
+  const torch = light.r.pow(3.12).mul(flicker)
   const shade = normalWorld.y.mul(0.18).add(normalWorld.x.abs().mul(0.09)).add(0.86)
   const kick = uniform(0)
   const distance = q.sub(cameraPosition).length()
-  const flash = kick.mul(3).add(0.43).div(distance.mul(distance).mul(0.08).add(1))
+  const flash = kick.mul(3.7).add(0.29).div(distance.mul(distance).mul(0.08).add(1))
   // Four moving lights prioritize brief explosions and then nearby hostile shots.
   const movers = Array.from({ length: 4 }, () => ({
     pos: uniform(new T.Vector3()),
@@ -258,13 +260,16 @@ export function lightField(game, lamps) {
     const power = delta.dot(delta).mul(1.7).add(1).reciprocal()
     moving = moving.add(light.tint.mul(power))
   }
-  const rgb = vec3(0.205, 0.194, 0.36)
+  const shadows = castShadows(game, lamps)
+  const mood = palette(game.level)
+  const rgb = vec3(...mood.ambient)
     .add(moving)
-    .add(vec3(4.3, 1.58, 0.44).mul(torch))
-    .add(vec3(0.47, 2.1, 3.8).mul(light.g.pow(1.7)))
+    .add(vec3(...mood.warm).mul(torch))
+    .add(vec3(...mood.cold).mul(light.g.pow(2.78)))
     .add(vec3(1, 0.72, 0.44).mul(flash))
     .mul(light.b.mul(0.65).add(0.35))
     .mul(shade)
+    .mul(shadows.shade)
   const cache = {},
     textures = [map]
   const updates = lightUpdates(game, lamps, map)
@@ -312,9 +317,11 @@ export function lightField(game, lamps) {
     tint,
     dispose() {
       updates.stop()
+      shadows.dispose()
       for (const t of textures) t.dispose()
     },
-    update() {
+    update(t) {
+      shadows.update(t)
       const p = game.player
       const d = (b) => (b.x - p.x) ** 2 + (b.z - p.z) ** 2
       const incoming = game.shots.filter((b) => !b.friendly).sort((a, b) => d(a) - d(b))
@@ -339,7 +346,10 @@ export function lightField(game, lamps) {
         const m = new T.MeshBasicNodeMaterial()
         const art = pattern(kind)
         textures.push(art)
-        const base = sample(art).rgb
+        let base = sample(art).rgb
+        if (game.level.name === 'Winter Garden' && ['glass', 'night', 'frost'].includes(kind))
+          base = base.rbg.mul(vec3(0.81, 1, 1.14))
+        if (game.level.theme === 'choir' && kind === 'rug') base = base.bgr.mul(vec3(1.8, 0.74, 0.91))
         m.colorNode = base.mul(rgb)
         const face = T.TSL.vec2(q.x.add(q.z), q.y)
         if (kind === 'wall' || kind === 'iron' || kind === 'floor') {

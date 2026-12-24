@@ -1,3 +1,4 @@
+import { palette } from './palettes.js'
 import * as T from '../vendor/three.webgpu.min.js'
 import { options } from './options.js'
 import { makeMarks } from './marks.js'
@@ -101,12 +102,9 @@ function effects(scene) {
 export function makeView(game) {
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(72, 1, 0.04, 90)
-  scene.background = new T.Color(0x291e39)
-  scene.fog = new T.FogExp2(
-    game.level.theme === 'ice' ? 0x16274a : 0x160f22,
-    game.level.theme === 'ice' ? 0.039 : 0.049,
-  )
-
+  const mood = palette(game.level)
+  scene.background = new T.Color(mood.fog)
+  scene.fog = new T.FogExp2(mood.fog, mood.density)
   const marks = makeMarks(scene)
   const fx = effects(scene)
   const lights = dungeon(scene, game)
@@ -116,7 +114,7 @@ export function makeView(game) {
     map: new T.CanvasTexture(c),
     color: 0x100a22,
     transparent: true,
-    opacity: 0.58,
+    opacity: 0.39,
     depthWrite: false,
   })
   function shadow(size) {
@@ -162,15 +160,17 @@ export function makeView(game) {
       'YXZ',
     )
 
+    for (const e of game.units) {
+      e.obj.animate(t)
+      e.obj.position.y += game.ground(e)
+    }
     lights(t)
-    for (const d of game.doors) d.obj.position.y = game.doorBottom(d) + 2.1
+    for (const d of game.doors) d.obj.position.y = game.doorBottom(d) + d.obj.scale.y * 0.5
     for (const item of game.loot) {
       item.obj.visible = !item.taken
       item.obj.position.y = game.ground(item) + 0.64 + 0.08 * Math.sin(t * 3 + item.x)
     }
     for (const e of game.units) {
-      e.obj.animate(t)
-      e.obj.position.y += game.ground(e)
       lights.tint(e.obj, t)
       e.shadow.position.set(e.x, game.ground(e) + 0.018, e.z)
     }

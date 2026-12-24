@@ -1,3 +1,4 @@
+import { makeBalconies } from './balconies.js'
 import { sectors, elevation, cell } from './sectors.js'
 import { levels, TILE, enemies } from './levels.js'
 
@@ -71,6 +72,23 @@ export class Game {
         if (type === 'T') this.props.push({ ...pos, radius: 0.58 })
       }),
     )
+    this.balconies = makeBalconies(this.level)
+    for (const deck of this.balconies) {
+      const type = deck.type
+      const pos = deck.point(0, deck.depth / 2 - 0.49)
+      this.units.push({
+        ...enemies[type],
+        type,
+        ...pos,
+        deck,
+        seed: this.units.length * 2.39,
+        wind: 0,
+        flash: 0,
+        pain: 0,
+        cooldown: 1.55 + (this.units.length % 2),
+        dead: 0,
+      })
+    }
     if (this.level.final) {
       this.boss = this.units.find((e) => e.type === 'D')
       Object.assign(this.boss, {
@@ -98,7 +116,7 @@ export class Game {
     return this.tile(i, j) === 'L' ? base - this.lift.travel : base
   }
   ground(body) {
-    return this.floor(body.x, body.z)
+    return body.deck?.y ?? this.floor(body.x, body.z)
   }
   roof(x, z) {
     return this.zones[cell(z)]?.[cell(x)]?.roof ?? 0
@@ -146,7 +164,7 @@ export class Game {
         }
       }
       const separate = (other) => {
-        if (other === body || other.dead) return
+        if (other === body || other.dead || other.deck) return
         const safe = radius + other.radius
         if (distance(body, other) < safe) {
           const gap = axis === 'x' ? z - other.z : x - other.x
@@ -162,14 +180,25 @@ export class Game {
     }
   }
 
+  hitsDeck(x, y, z) {
+    for (const deck of this.balconies) if (y <= deck.y && y >= deck.y - 0.48 && deck.contains(x, z)) return true
+    return false
+  }
   visible(a, b) {
-    const n = Math.ceil(distance(a, b) / 0.28)
     const y = this.ground(a) + 1,
       rise = this.ground(b) + 1 - y
+    const n = Math.ceil(Math.max(distance(a, b), Math.abs(rise)) / 0.24)
     for (let i = 1; i < n; i++) {
       const x = a.x + ((b.x - a.x) * i) / n,
         z = a.z + ((b.z - a.z) * i) / n
-      if (this.wall(grid(x), grid(z), y + (rise * i) / n) || this.floor(x, z) > y + (rise * i) / n) return false
+      const h = y + (rise * i) / n
+      if (
+        this.wall(grid(x), grid(z), h) ||
+        this.floor(x, z) > h ||
+        this.roof(x, z) < h ||
+        this.hitsDeck(x, h, z)
+      )
+        return false
     }
     return true
   }
@@ -227,6 +256,17 @@ export class Game {
     }
   }
 
+  // Cast from the player's eyes to the first solid cell. Only a deliberate
+  // use within arm's reach of the actual face can reveal a hidden passage.
+  touchedWall() {
+    const p = this.player
+    for (let i = 1; i <= 20; i++) {
+      const x = grid(p.x + Math.sin(p.yaw) * i * 0.05),
+        z = grid(p.z - Math.cos(p.yaw) * i * 0.05)
+      if (this.wall(x, z)) return this.doors.find((d) => d.i === x && d.j === z)
+    }
+  }
+
   use() {
     const call = this.platformAction()
     if (call) {
@@ -238,6 +278,7 @@ export class Game {
     const p = this.player
     for (const d of this.doors) {
       if (d.active || distance(p, d) > 3.2) continue
+      if (d.type === 'S' && this.touchedWall() !== d) continue
       if (d.type === 'G' && !p.key) return this.say('Find the star key')
       this.sound(p, 'gate', d, 0.6)
       d.active = true
@@ -289,7 +330,8 @@ export class Game {
       if (
         Math.cos(angle) > 0 &&
         Math.abs(Math.sin(angle) * d) < e.radius + 0.12 &&
-        Math.abs(slope * d - dy) < e.height * 0.6 &&
+        (Math.abs(Math.tan(p.pitch) * d - dy) < e.height * 0.6 ||
+          (e.deck && Math.abs(p.pitch) < 0.08 && dy < d * 0.92)) &&
         this.visible(p, e)
       ) {
         slope = dy / d
@@ -374,7 +416,9 @@ export class Game {
     this.kick = 0
     const hits = this.units.filter((e) => {
       const angle = Math.atan2(e.x - p.x, p.z - e.z) - p.yaw
-      return !e.dead && distance(p, e) < 1.9 + e.radius && Math.cos(angle) > 0.68 && this.visible(p, e)
+      return (
+        !e.dead && !e.deck && distance(p, e) < 1.9 + e.radius && Math.cos(angle) > 0.68 && this.visible(p, e)
+      )
     })
     for (const e of hits) {
       this.strike(e, 44, { x: e.x, y: this.ground(e) + e.height * 0.58, z: e.z })
@@ -460,6 +504,7 @@ export class Game {
       b.y += b.vy * dt
       if (
         this.wall(grid(b.x), grid(b.z), b.y) ||
+        this.hitsDeck(b.x, b.y, b.z) ||
         b.y < this.ground(b) ||
         b.y > this.roof(b.x, b.z) ||
         this.props.some((o) => distance(b, o) < 0.31)
@@ -483,7 +528,13 @@ export class Game {
       }
       if (b.friendly) {
         for (const e of this.units) {
-          if (e.dead || b.y > this.ground(e) + e.height + 0.08 || distance(e, b) > e.radius + 0.1) continue
+          if (
+            e.dead ||
+            b.y < this.ground(e) - 0.04 ||
+            b.y > this.ground(e) + e.height + 0.08 ||
+            distance(e, b) > e.radius + 0.1
+          )
+            continue
           b.life = 0
           this.strike(e, b.damage, b)
           break
@@ -564,7 +615,7 @@ export class Game {
     e.walking = false
     if (d > 22 || !this.visible(e, p)) {
       e.wind = 0
-      if (e.alert && d < 30) {
+      if (!e.deck && e.alert && d < 30) {
         const step = this.route(e)
         if (step) {
           const pace = (e.speed * dt) / Math.max(0.05, distance(e, step))
@@ -587,7 +638,7 @@ export class Game {
         }
         const y = this.ground(e) + e.height * 0.58,
           slope = (p.eye + 1.03 - y) / Math.max(0.05, d)
-        if (d < 1.4) this.damage(e.damage, e)
+        if (d < 1.4 && !e.deck) this.damage(e.damage, e)
         else {
           const spread = e.boss
             ? e.volley % 2 === 1
@@ -606,9 +657,18 @@ export class Game {
             })
         }
       }
-    } else if (d < 14 && e.cooldown <= 0) {
+    } else if (d < (e.deck ? 20 : 14) && e.cooldown <= 0) {
       e.wind = e.type === 'D' ? 0.53 : 0.39
       e.aim = Math.atan2(p.x - e.x, e.z - p.z)
+    } else if (e.deck) {
+      if (e.flash <= 0 && e.pain <= 0) {
+        const offset = Math.sin(this.time * 0.91 + e.seed) * 0.91
+        const { x, z } = e.deck.point(offset, e.deck.depth * 0.5 - 0.49)
+        const step = e.speed * dt * 0.61
+        e.x += clamp(x - e.x, -step, step)
+        e.z += clamp(z - e.z, -step, step)
+        e.walking = Math.hypot(x - e.x, z - e.z) > 0.002
+      }
     } else if (d > 1.17 && e.flash <= 0 && e.pain <= 0) {
       const pace = (e.speed * dt) / d
       const sidestep = d < 10 ? (e.type === 'e' ? 0.87 : 0.5) * Math.sin(this.time * 2 + e.seed) : 0

@@ -46,3 +46,44 @@ for (const [i, level] of levels.entries())
     assert.ok(open.has(id(game.lift)))
     assert.equal(open.size, level.map.join('').replace(/[F#]/g, '').length)
   })
+
+test('all sixteen secret doors can be opened from a reachable face, and only by using it', () => {
+  let found = 0
+  for (const [stage] of levels.entries()) {
+    const g = new Game(stage)
+    for (const d of g.doors) if (d.type === 'G') d.open = 1
+    const queue = [[cell(g.player.x), cell(g.player.z)]]
+    const seen = new Set()
+    const sides = [
+      [0, -1],
+      [1, 0],
+      [0, 1],
+      [-1, 0],
+    ]
+    for (const [x, z] of queue) {
+      const id = x + ',' + z
+      if (seen.has(id) || g.wall(x, z)) continue
+      seen.add(id)
+      for (const [u, v] of sides) queue.push([x + u, z + v])
+    }
+    const doors = g.doors.filter((d) => d.type === 'S')
+    assert.equal(doors.length, 2)
+    for (const d of doors) {
+      const side = sides.find(([x, z]) => seen.has(d.i + x + ',' + (d.j + z)))
+      assert.ok(side, g.level.name + ' has no approach to ' + d.i + ',' + d.j)
+      const [x, z] = side
+      const p = g.player
+      p.x = d.x + x * (TILE * 0.5 + 0.43)
+      p.z = d.z + z * (TILE * 0.5 + 0.43)
+      p.yaw = Math.atan2(x, -z)
+      g.use()
+      assert.ok(!d.active)
+      p.yaw += Math.PI
+      assert.equal(g.touchedWall(), d)
+      g.use()
+      assert.ok(d.active, g.level.name + ' failed to open door')
+      found++
+    }
+  }
+  assert.equal(found, 16)
+})
