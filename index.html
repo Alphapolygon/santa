@@ -1,10 +1,69 @@
 <!doctype html>
 <html lang="en">
-<meta charset="utf-8">
-<link rel="icon" href="data:,"><title>Slay Bells</title>
-<style>body{margin:0;background:#131121} canvas{width:100%;height:100%;position:fixed;image-rendering:pixelated}</style>
-<canvas id="world"></canvas>
-<canvas id="hud"></canvas>
-<script type="module" src="./src/main.js"></script>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#160e1c" />
+    <meta
+      name="description"
+      content="Santa takes on Krampus in Slay Bells, a first-person Christmas dungeon shooter for WebGPU."
+    />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23c42432' d='M1 12V8h2V5h2V3h3V1h5v2h2v5h-3V6H9v2h3v4Z'/%3E%3Cpath fill='%23fff8da' d='M0 11h13v4H0zM12 7h4v4h-4z'/%3E%3C/svg%3E"
+    />
+    <title>Slay Bells</title>
+    <style>
+      body {
+        margin: 0;
+        background: #131121;
+        color: #ffe4a8;
+        font: 700 16px monospace;
+        overflow: hidden;
+      }
+      canvas {
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        position: fixed;
+        image-rendering: pixelated;
+        touch-action: none;
+      }
+      #hud {
+        cursor: pointer;
+      }
+      #status {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-content: center;
+        text-align: center;
+        background: #131121;
+        letter-spacing: 2px;
+        pointer-events: none;
+      }
+      #status[hidden] {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="world" aria-hidden="true"></canvas>
+    <canvas
+      id="hud"
+      aria-label="Slay Bells. Click or press Enter to play. Move with WASD, look with the mouse, fire with left click or Space, and use doors and lifts with E."
+    ></canvas>
+    <div id="status" role="status">LOADING SLAY BELLS</div>
+    <script>
+      function failed() {
+        const status = document.getElementById('status')
+        if (!status.hidden)
+          status.textContent =
+            'Could not start Slay Bells. Use an up-to-date browser with WebGPU or WebGL 2 over HTTPS or localhost.'
+      }
+      window.addEventListener('error', failed)
+      window.addEventListener('unhandledrejection', failed)
+    </script>
+    <script type="module" src="./src/main.js"></script>
+  </body>
 </html>
-

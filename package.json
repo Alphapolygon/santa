@@ -1,7 +1,12 @@
 {
-  "type": "module", "devDependencies": {
+  "type": "module",
+  "devDependencies": {
     "playwright-core": "1.56.1",
+    "prettier": "3.6.2",
     "three": "0.180.0"
+  },
+  "scripts": {
+    "test": "node --test",
+    "format": "prettier --write src tools index.html"
   }
 }
-

@@ -1,57 +1,191 @@
 import { drawGun } from './guns.js'
 import { santa } from './santa.js'
+import { paint, random } from './art.js'
+import { letters, logo } from './type.js'
 
-export function drawHud(g,game,t){
-  const w=g.canvas.width,h=g.canvas.height,x=Math.floor(w/2),p=game.player
-  g.clearRect(0,0,w,h)
-  const rect=(color,x,y,w,h)=>{g.fillStyle=color;g.fillRect(Math.floor(x),Math.floor(y),w,h)}
-  const label=(s,cx,y,size=12,color='#fff0c9')=>{
-    g.font='900 '+size+'px monospace';g.textAlign='center'
-    g.fillStyle='#100c19';g.fillText(s,cx+1,y+2)
-    g.fillStyle=color;g.fillText(s,cx,y)
+const ivory = '#ffebbb',
+  ink = '#100b1b',
+  gold = '#ffc448'
+const ramp = {
+  gold: ['#fff8bc', '#fff2a1', '#ffdf63', '#ffce46', '#ffb037', '#ff9430', '#eb732a'],
+  red: ['#ffaf84', '#ff906a', '#ff6a43', '#ff513c', '#f53b35', '#e42438', '#c81c32'],
+  blue: ['#dafafa', '#a9fbff', '#79efff', '#43d9ff', '#37bdfa', '#2aa8ed', '#2681d1'],
+  ivory: ['#fffce2', '#fffad8', '#ffedc4', '#ffdfa0', '#f1c98b', '#eabb80', '#d5a176'],
+}
+let backing
+function consoleArt(w) {
+  const { c, rect: R, line: L, poly: P, oval: O } = paint(w, 66)
+  const x = Math.floor(w / 2),
+    rng = random(123)
+  const band = (y, h, col) => R(col, 0, y, w, h)
+  band(16, 50, ink)
+  band(17, 46, '#3b3041')
+  band(17, 1, '#b07958')
+  band(19, 1, '#73606b')
+  band(61, 1, '#5f4750')
+  for (let i = 0; i < 4500; i++)
+    R(rng() < 0.57 ? '#190f292f' : '#a18c8018', rng() * w, 20 + rng() * 41, rng() * 5, 1)
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 4; i++) {
+      const n = x + s * (236 + i * 13)
+      R('#1c1628', n - 4, 26, 10, 29)
+      R('#6a5361', n - 4, 55, 10, 2)
+      for (let j = 0; j < 7; j++) R('#080914', n - 3, 27 + j * 4, 8, 2)
+    }
   }
-  rect('#ffeaca',x-4,180,9,1);rect('#ffeaca',x,176,1,9)
-  if(game.hit>0)for(let k of [-1,1])for(let j of [-1,1]){
-    for(let i=4;i<8;i++)rect('#ff3939',x+k*i,180+j*i,2,2)
+  function frame(cx, y, width, height, portrait = false) {
+    const l = cx - width / 2,
+      r = cx + width / 2
+    R('#120c19', l - 2, y - 2, width + 4, height + 4)
+    R('#7b483b', l, y, width, height)
+    R('#d4874d', l, y, width, 2)
+    R('#ffdb84', l + 2, y, width - 4, 1)
+    R('#a96640', l, y, 2, height)
+    R('#361d2c', l + 2, y + 2, width - 4, height - 4)
+    R('#100d1b', l + 3, y + 3, width - 6, height - 6)
+    R('#201825', l + 4, y + 5, width - 8, height - 9)
+    R('#170f1d', l + 4, y + 6, width - 8, Math.floor(height / 2))
+    if (portrait) {
+      R('#594054', l + 3, y + 3, width - 6, height - 6)
+      for (let i = 0; i < 20; i++) L('#4e374d', l + 4, y + 5 + i * 2, r - 5, y + 5 + i * 2)
+    }
+    for (const a of [l + 1, r - 4])
+      for (const b of [y + 1, y + height - 4]) {
+        R('#281726', a, b, 3, 3)
+        R('#efa85d', a, b, 2, 2)
+        R('#fff3bc', a, b)
+      }
   }
-  drawGun(g,game,t,311)
-  if(game.hurt>0)rect('rgba(222,0,15,'+game.hurt+')',0,0,w,h)
-  rect('#140f21',0,311,w,49)
-  rect('#6c4450',0,312,w,2)
-  rect('#382536',0,314,w,43)
-  rect('#21182a',0,318,w,36)
-  const rim=(cx,y,width,height)=>{
-    rect('#190f18',cx-width/2-2,y-2,width+4,height+4)
-    rect('#764134',cx-width/2,y,width,height)
-    rect('#ffcb6b',cx-width/2,y,width,2)
-    rect('#bd7332',cx-width/2,y+2,width,3)
-    rect('#241626',cx-width/2+2,y+2,width-4,height-4)
-    rect('#150f1e',cx-width/2+4,y+4,width-8,height-8)
+  for (const [offset, label, accent] of [
+    [-170, 'AMMO', gold],
+    [-80, 'HEALTH', '#ff6041'],
+    [80, 'ARMOR', '#35d8ff'],
+    [170, 'KILLS', ivory],
+  ]) {
+    const cx = x + offset
+    frame(cx, 21, 86, 40)
+    letters(c.getContext('2d'), label, cx, 27, '#ebc092', 1, 0, 2)
+    for (const s of [-1, 1]) R(accent, cx + s * 29 - 2, 30, 5)
   }
-  const stat=(cx,labelText,num,tint)=>{
-    rim(cx,315,86,41)
-    label(labelText,cx,327,9,'#f3c092')
-    label(num,cx,348,22,tint)
+  frame(x, 4, 64, 60, true)
+  for (const s of [-1, 1]) {
+    for (const k of [222, 295]) {
+      const cx = x + s * k
+      for (const y of [26, 54]) {
+        O(ink, cx, y, 3)
+        O('#766572', cx, y - 1, 2)
+        L('#31243a', cx - 1, y, cx + 1, y - 2)
+      }
+    }
   }
-  stat(x-166,'AMMO',p.weapon?p.shells:p.ammo,'#ffe177')
-  stat(x-77,'HEALTH',p.hp+'%','#ff534b')
-  stat(x+77,'ARMOR',p.armor+'%','#69e0f6')
-  stat(x+166,'KILLS',game.kills+'/'+game.units.length,'#ffefd0')
-  rim(x,299,62,60)
-  g.drawImage(santa(p.hp,Math.round(Math.sin(t*2))*1,game.hurt>.14),x-28,301)
-  if(game.mode==='play'){
-    const nearby=game.doors.find(d=>!d.active&&Math.hypot(d.x-p.x,d.z-p.z)<3.2)
-    let prompt=nearby?(nearby.type==='S'?'[E] INSPECT WALL':p.key?'[E] UNLOCK GATE':'STAR KEY NEEDED'):''
-    if(Math.hypot(p.x-game.lift.x,p.z-game.lift.z)<1.55)prompt='[E] USE LIFT'
-    if(prompt)label(prompt,x,220,10)
-    if(p.key)label('STAR KEY',w-44,22,10,'#ffc549')
-    if(game.notice>0)label(game.message,x,60)
-  }
-  if(game.mode!=='play'){
-    label(({ready:'SLAY BELLS',paused:'PAUSED',dead:'SANTA DOWN',won:'CLEAR'})[game.mode],x,62,34)
-    rect('#151123de',x-149,254,298,39)
-    label('CLICK TO '+({ready:'PLAY',paused:'RESUME',dead:'RETRY',won:'RESTART'})[game.mode],x,270,12)
-    label('WASD MOVE    MOUSE AIM    CLICK FIRE    E USE',x,286,10)
-  }
+  return c
 }
 
+function panel(g, x, y, w, h, red = false) {
+  const left = Math.round(x - w / 2)
+  function bar(c, i, j, width, height) {
+    g.fillStyle = c
+    g.fillRect(i, j, width, height)
+  }
+  bar('#140914ed', left - 3, y - 2, w + 6, h + 5)
+  bar('#a35b36', left, y, w, h)
+  bar('#ffe791', left + 2, y, w - 4, 1)
+  bar(red ? '#a3192b' : '#1a1125', left + 2, y + 2, w - 4, h - 4)
+  bar(red ? '#ce2e30' : '#221832', left + 3, y + 3, w - 6, Math.floor(h * 0.38))
+  bar(red ? '#ff6439' : '#453044', left + 3, y + 2, w - 6, 1)
+}
+
+export function drawHud(g, game, t) {
+  const w = g.canvas.width,
+    h = g.canvas.height,
+    x = Math.floor(w / 2),
+    p = game.player
+  const mode = game.mode
+  g.clearRect(0, 0, w, h)
+  const rect = (color, x, y, w, h) => {
+    g.fillStyle = color
+    g.fillRect(Math.floor(x), Math.floor(y), w, h)
+  }
+  const center = (s, y, c = ivory, n = 1, weight = 0, space = 1) => letters(g, s, x, y, c, n, weight, space)
+  if (mode === 'play') {
+    const gap = Math.round(game.kick * 3)
+    const col = game.hit > 0 ? '#ff6238' : '#faffe7'
+    for (const s of [-1, 1]) {
+      rect(ink, x + s * (4 + gap) - 2, 179, 5, 3)
+      rect(ink, x - 1, 180 + s * (4 + gap) - 2, 3, 5)
+      rect(col, x + s * (4 + gap) - 1, 180, 3, 1)
+      rect(col, x, 180 + s * (4 + gap) - 1, 1, 3)
+    }
+    rect(col, x, 180, 1, 1)
+    if (game.hit > 0)
+      for (let k of [-1, 1])
+        for (let j of [-1, 1]) {
+          for (let i = 5; i < 10; i++) rect('#ff4339', x + k * i, 180 + j * i, 2, 2)
+        }
+  }
+  if (mode !== 'ready') drawGun(g, game, t, 311)
+  if (game.hurt > 0) rect('rgba(222,0,15,' + game.hurt + ')', 0, 0, w, h)
+  const shrink = Math.min(1, w / 442)
+  const native = shrink < 1 ? 442 : w,
+    mid = Math.floor(native / 2)
+  if (backing?.width !== native) backing = consoleArt(native)
+  g.save()
+  g.translate(0, h)
+  g.scale(shrink, shrink)
+  g.translate(0, -66)
+  g.drawImage(backing, 0, 0)
+  g.drawImage(santa(p.hp, Math.round(Math.sin(t * 2)), game.hurt > 0.14), mid - 28, 6)
+  const counter = (offset, num, tint) => {
+    let compact = String(num).length > 4
+    letters(g, num, mid + offset, 38, ramp[tint], 2, compact ? 1 : 2, compact ? 1 : 3)
+  }
+  counter(-170, p.weapon ? p.shells : p.ammo, 'gold')
+  counter(-80, p.hp + '%', 'red')
+  counter(80, p.armor + '%', 'blue')
+  counter(170, game.kills + '/' + game.units.length, 'ivory')
+  g.restore()
+  if (mode === 'play') {
+    const nearby = game.doors.find((d) => !d.active && Math.hypot(d.x - p.x, d.z - p.z) < 3.2)
+    let prompt = nearby
+      ? nearby.type === 'S'
+        ? '[E] INSPECT WALL'
+        : p.key
+          ? '[E] UNLOCK GATE'
+          : 'STAR KEY NEEDED'
+      : ''
+    if (Math.hypot(p.x - game.lift.x, p.z - game.lift.z) < 1.55) prompt = '[E] USE LIFT'
+    if (prompt) {
+      panel(g, x, 210, prompt.length * 6 + 20, 19)
+      center(prompt, 216)
+    }
+    if (p.key) letters(g, 'STAR KEY', w - 44, 18, gold)
+    if (game.notice > 0) center(game.message, 51, ivory, 1, 1)
+    return
+  }
+  if (mode === 'riding') {
+    center('DESCENDING', 86)
+    return
+  }
+  if (mode === 'ready') {
+    const width = Math.min(w - 8, logo.width)
+    g.drawImage(logo, x - Math.floor(width / 2), 13, width, Math.round((logo.height * width) / logo.width))
+    center('01   /   ' + game.level.name, 110, ivory, 1, 1, 2)
+  } else {
+    rect('#0f091a7d', 0, 0, w, 310)
+    center({ paused: 'PAUSED', dead: 'SANTA DOWN', won: 'LEVEL CLEAR' }[mode], 75, ramp.gold, 3, 2, 5)
+    center(game.kills + ' KILLS    ' + game.secrets + ' SECRETS    ' + Math.floor(game.time) + ' SEC', 114)
+    if (mode === 'paused') {
+      center('TAB   MAP       M   SOUND', 147)
+      center('1   CANNON      2   SHOTGUN', 162)
+      center('ESC   PAUSE     E   USE', 177)
+    }
+  }
+  const action = { ready: 'CLICK TO PLAY', paused: 'RESUME', dead: 'TRY AGAIN', won: 'PLAY AGAIN' }[mode]
+  const offset = Math.round(Math.sin(t * 5) * 2)
+  panel(g, x, 238, 222, 31, true)
+  center(action, 246, ramp.ivory, 2, 1, 2)
+  letters(g, '>', x - 98 + offset, 249, gold, 1, 1)
+  letters(g, '<', x + 98 - offset, 249, gold, 1, 1)
+  rect('#100b1bd6', x - 169, 277, 338, 16)
+  center('WASD MOVE   MOUSE AIM   LMB FIRE   SHIFT RUN   E USE', 281, ivory)
+}
