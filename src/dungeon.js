@@ -1,3 +1,6 @@
+import { options } from './options.js'
+import { vault } from './vault.js'
+import { foundry } from './foundry.js'
 import * as T from '../vendor/three.webgpu.min.js'
 import { RISERS } from './sectors.js'
 import { TILE } from './levels.js'
@@ -85,6 +88,8 @@ function banner() {
 }
 
 export function dungeon(scene, game) {
+  const ice = game.level.theme === 'ice'
+  const forge = game.level.theme === 'forge'
   const batches = {},
     lamps = [],
     cube = new T.BoxGeometry()
@@ -107,17 +112,40 @@ export function dungeon(scene, game) {
         [-1, 0],
         [0, 1],
         [0, -1],
-      ].filter(([u, v]) => game.tile(i + u, j + v) !== '#')
-      if (ch === '#') {
+      ].filter(([u, v]) => !'#F'.includes(game.tile(i + u, j + v)))
+      if (ch === '#' || ch === 'F') {
         const around = neighbors.map(([u, v]) => game.zones[j + v][i + u])
         if (around.length) {
           const bottom = Math.min(...around.map((z) => Math.min(z.base, z.top)))
           const top = Math.max(...around.map((z) => z.roof))
-          block('wall', x, (top + bottom) / 2, z, TILE, top - bottom, TILE)
+          const glass = ice && ((i + j) % 3 !== 1 || j === 16 || j === 10)
+          const material = ch === 'F' ? 'furnace' : forge ? 'iron' : glass ? 'glass' : 'wall'
+          if (glass)
+            for (const [u, v] of neighbors)
+              lamps.push({
+                u: i + u * 0.72,
+                v: j + v * 0.72,
+                y: (top + bottom) / 2,
+                cold: true,
+                hidden: true,
+                power: 0.65,
+              })
+          block(material, x, (top + bottom) / 2, z, TILE, top - bottom, TILE)
+          if (ch === 'F')
+            for (const [u, v] of neighbors) {
+              lamps.push({
+                u: i + u * 0.69,
+                v: j + v * 0.69,
+                y: bottom + (top - bottom) * 0.55,
+                power: 1.55,
+                cold: false,
+                ember: true,
+              })
+            }
         }
         return
       }
-      const strip = i === 9 && j > 4
+      const strip = i === game.level.aisle && j > 4
       if (zone.dir) {
         for (let n = 0; n < RISERS; n++) {
           const alongZ = zone.dir === 'N' || zone.dir === 'S'
@@ -136,8 +164,17 @@ export function dungeon(scene, game) {
             alongZ ? depth : TILE,
           )
         }
-      } else if (ch !== 'L') block(strip ? 'rug' : 'floor', x, base - 0.12, z, TILE, 0.24, TILE)
-      block('roof', x, roof + 0.12, z, TILE, 0.24, TILE)
+      } else if (ch !== 'L' && ch !== 'U')
+        block(
+          forge ? (strip ? 'track' : 'grate') : strip ? 'rug' : ice ? 'frost' : 'floor',
+          x,
+          base - 0.12,
+          z,
+          TILE,
+          0.24,
+          TILE,
+        )
+      block(ice ? 'night' : 'roof', x, roof + 0.12, z, TILE, 0.24, TILE)
       if (j % 2 === 0) block('trim', x, roof - 0.125, z, TILE, 0.25, 0.36)
       for (const [u, v] of neighbors) {
         const other = game.zones[j + v][i + u]
@@ -167,7 +204,7 @@ export function dungeon(scene, game) {
           if ((j + i) % 3 !== 1) lamp(i + s * 0.33, j)
         }
       }
-      if (game.tile(i, j - 1) === '#' && i % 3 !== 0 && ch !== 'L') {
+      if (!ice && game.tile(i, j - 1) === '#' && i % 3 !== 0 && ch !== 'L') {
         const flag = hanging.clone()
         flag.position.set(x, base + 2.38, z - 1.42)
         scene.add(flag)
@@ -202,7 +239,22 @@ export function dungeon(scene, game) {
     }
     block('trim', x, roof - 0.55, z, 0.74, 1.1, 2.36)
   }
+  const animate = forge ? foundry(scene, game, lamps) : ice ? vault(scene, game) : null
+  for (const lift of game.platforms) {
+    // Leave the two exits at their actual heights, only fill under the landing.
+    block('iron', lift.x, lift.upper * 0.5, lift.z - TILE / 2 - 0.15, TILE, lift.upper, 0.3)
+    lamp(lift.i, lift.j, true)
+  }
   const field = lightField(game, lamps)
+  for (const lift of game.platforms) {
+    const deck = new T.Mesh(cube, field.material('lift'))
+    deck.scale.set(TILE, 0.2, TILE)
+    const sides = new T.Mesh(cube, field.material('iron'))
+    sides.scale.set(TILE, lift.upper, TILE)
+    lift.deck = deck
+    lift.sides = sides
+    scene.add(deck, sides)
+  }
   for (const [kind, batch] of Object.entries(batches)) {
     const o = new T.InstancedMesh(cube, field.material(kind), batch.length)
     batch.forEach((m, i) => o.setMatrixAt(i, m))
@@ -224,7 +276,7 @@ export function dungeon(scene, game) {
     scene.add(edge)
   }
   for (const d of game.doors) {
-    const block = new T.Mesh(cube, field.material(d.type === 'S' ? 'wall' : 'gate'))
+    const block = new T.Mesh(cube, field.material(d.type === 'S' ? 'wall' : ice ? 'clock' : 'gate'))
     block.position.set(d.x, game.ground(d) + 2.1, d.z)
     block.scale.set(TILE, 4.2, TILE)
     scene.add(block)
@@ -233,6 +285,7 @@ export function dungeon(scene, game) {
   const flames = [false, true].map((cold) => Array.from({ length: 6 }, (_, i) => fire(i, cold)))
   const glow = [halo(false), halo(true)]
   for (const l of lamps) {
+    if (l.ember || l.hidden) continue
     if (Number.isInteger(l.u) && Number.isInteger(l.v)) continue
     l.o = new T.Sprite(new T.SpriteMaterial({ map: flames[+l.cold][0], alphaTest: 0.5, transparent: false }))
     l.o.scale.set(0.73, 1.46, 1)
@@ -242,14 +295,25 @@ export function dungeon(scene, game) {
     l.halo.position.y += 0.21
     scene.add(l.o, l.halo)
   }
-  return (t) => {
+  const update = (t) => {
     lift.position.set(lx, game.ground(game.lift) - 0.1, lz)
+    for (const l of game.platforms) {
+      l.deck.position.set(l.x, l.height - 0.1, l.z)
+      l.sides.position.set(l.x, l.height - 0.2 - l.upper * 0.5, l.z)
+    }
+    animate?.(t)
     field.update()
-    field.kick.value = game.kick ** 3
+    field.kick.value = options.dim ? 0 : game.kick ** 3
     for (const l of lamps)
       if (l.o) {
         l.o.material.map = flames[+l.cold][Math.floor(t * 13 + l.u * 7) % 6]
         l.halo.scale.setScalar(2.6 + 0.16 * Math.sin(t * 9 + l.u))
       }
   }
+  update.tint = field.tint
+  update.dispose = () => {
+    for (const map of flames.flat()) map.dispose()
+    field.dispose()
+  }
+  return update
 }

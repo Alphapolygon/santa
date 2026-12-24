@@ -50,6 +50,17 @@ export function pickup(type) {
     line(ivory, 13, 12, 25, 24)
     for (let i = 0; i < 2; i++) line('#ffd329', 16 + i * 5, 25 + i * 5, 20 + i * 5, 21 + i * 5, 2)
     rect(ivory, 7, 3, 6, 2)
+  } else if (type === 'w') {
+    line(ink, 0, 9, 16, 15, 7)
+    line(ink, 12, 16, 25, 24, 7)
+    line('#92533a', 14, 17, 26, 25, 5)
+    line('#d9874b', 15, 17, 26, 25, 2)
+    line('#5c6076', 1, 10, 16, 16, 4)
+    line('#c4cbcc', 1, 10, 15, 16)
+    rect('#eab039', 4, 11, 2, 6)
+    rect('#eab039', 12, 14, 2, 6)
+    line(ink, 16, 19, 14, 25, 4)
+    line('#af6731', 16, 20, 14, 25, 2)
   } else if (type === 'b') {
     poly(ink, 3, 6, 16, 1, 29, 6, 27, 21, 16, 31, 5, 21)
     poly('#46ddff', 5, 7, 16, 3, 27, 7, 25, 20, 16, 28, 7, 20)

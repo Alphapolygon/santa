@@ -9,8 +9,10 @@ const server = http.createServer(async (req, res) => {
     if (!path.resolve(name).startsWith(process.cwd() + path.sep)) throw Error()
     if (!/^(?:index\.html|(?:src|tools|vendor)\/[a-z\d.-]+\.js|effects\/[a-z]+\.wav)$/.test(name)) throw Error()
     let content = await fs.readFile(name)
-    if (name === 'src/main.js' && process.argv[3] === 'verify')
+    if (name === 'src/main.js' && ['verify', 'advance', 'worker'].includes(process.argv[3]))
       content = content.toString() + '\nglobalThis.state=()=>game'
+    if (name === 'index.html' && process.argv[3] === 'sprites')
+      content = content.toString().replace('./src/main.js', './tools/sprites.js')
     if (name === 'index.html' && replay)
       content = content.toString().replace('./src/main.js', './tools/frame.js')
     if (name === 'src/main.js' && process.argv[3] === 'gl')
@@ -65,6 +67,16 @@ try {
     await page.mouse.down()
     await page.waitForTimeout(365)
   }
+  if (process.argv[3] === 'pause') {
+    await page.keyboard.press('Enter')
+    await page.waitForTimeout(330)
+    await page.keyboard.press('p')
+    await page.waitForTimeout(150)
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('ArrowLeft')
+    await page.waitForTimeout(260)
+  }
   if (process.argv[3] === 'verify') {
     await page.mouse.click(576, 324)
     await page.keyboard.down('w')
@@ -85,6 +97,62 @@ try {
     await page.waitForTimeout(240)
     console.log('Passed movement, shooting and pause/resume checks')
   }
+  if (process.argv[3] === 'advance') {
+    const target = Number(process.argv[4] || 1)
+    for (let i = 0; i < target; i++) {
+      await page.evaluate(() => {
+        state().mode = 'won'
+      })
+      await page.waitForTimeout(120)
+      await page.keyboard.press('Enter')
+      await page.waitForFunction((stage) => state().stage === stage, i + 1, { timeout: 3500 })
+    }
+    await page.evaluate(() => {
+      state().mode = 'dead'
+    })
+    await page.waitForTimeout(180)
+    await page.keyboard.press('Enter')
+    await page.waitForFunction((stage) => state().stage === stage && state().mode === 'play', target, {
+      timeout: 3500,
+    })
+    await page.waitForTimeout(560)
+    console.log('Level transition and retry passed')
+  }
+  if (process.argv[3] === 'worker') {
+    await page.evaluate(async () => {
+      const worker = new Worker('./src/light-worker.js', { type: 'module' })
+      const receive = (door, revision) =>
+        new Promise((resolve, reject) => {
+          const id = setTimeout(() => reject(Error('Lighting worker timeout')), 5000)
+          worker.onerror = (event) => reject(Error(event.message))
+          worker.onmessage = ({ data }) => {
+            clearTimeout(id)
+            if (data.revision !== revision) reject(Error('Unexpected job result'))
+            const i = 9 * 5 + 2,
+              j = 10,
+              k = 6 * 5 + 2
+            resolve(data.data[(i + 105 * (j + k * 16)) * 4])
+          }
+          worker.postMessage({
+            stage: 0,
+            doors: [door, 0],
+            lifts: [],
+            lamps: [{ u: 9, v: 4, y: 3.4, cold: false }],
+            revision,
+          })
+        })
+      const before = await receive(0, 0),
+        after = await receive(1, 1)
+      worker.terminate()
+      console.log('Gate probe', before, after)
+      if (before !== 0 || after <= 0) throw Error('Incorrect occlusion')
+    })
+  }
+  if (process.argv[3] === 'sprites')
+    await fs.writeFile(
+      'shots/enemies.png',
+      Buffer.from((await page.evaluate(() => sheet)).split(',')[1], 'base64'),
+    )
   await page.screenshot({ path: 'shots/' + (process.argv[2] || 'test') + '.png' })
 } finally {
   await browser.close()

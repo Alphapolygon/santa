@@ -17,9 +17,12 @@ export class Game {
     this.level = levels[stage]
     this.zones = sectors(this.level)
     this.stage = stage
+    this.hasNext = stage + 1 < levels.length
+    this.nextName = levels[stage + 1]?.name
     this.time = this.kills = this.secrets = 0
     this.units = []
     this.props = []
+    this.platforms = []
     this.loot = []
     this.shots = []
     this.sparks = []
@@ -60,9 +63,24 @@ export class Game {
         if (loot[type]) this.loot.push(pos)
         if ('SG'.includes(type)) this.doors.push({ ...pos, i, j, open: 0 })
         if (type === 'L') this.lift = pos
+        if (type === 'U') this.platforms.push({ ...pos, i, j, height: 0, target: 0, upper: 2.4 })
         if (type === 'T') this.props.push({ ...pos, radius: 0.58 })
       }),
     )
+    if (this.level.final) {
+      this.boss = this.units.find((e) => e.type === 'D')
+      Object.assign(this.boss, {
+        boss: true,
+        name: 'Krampus',
+        maxHp: 460,
+        hp: 460,
+        height: 3.85,
+        radius: 0.9,
+        rate: 1.55,
+        damage: 16,
+        volley: 0,
+      })
+    }
     this.lift.travel = 0
     this.player.eye = this.ground(this.player)
     this.mode = 'ready'
@@ -72,6 +90,7 @@ export class Game {
     const i = cell(x),
       j = cell(z)
     const base = elevation(this.zones[j]?.[i], x, z)
+    if (this.tile(i, j) === 'U') return this.platforms.find((d) => d.i === i && d.j === j).height
     return this.tile(i, j) === 'L' ? base - this.lift.travel : base
   }
   ground(body) {
@@ -85,7 +104,7 @@ export class Game {
   }
   wall(i, j) {
     const type = this.tile(i, j)
-    if (type === '#') return true
+    if (type === '#' || type === 'F') return true
     if (type === 'G' || type === 'S') return this.doors.some((d) => d.i === i && d.j === j && d.open < 0.85)
     return false
   }
@@ -97,7 +116,12 @@ export class Game {
       const delta = axis === 'x' ? dx : dz
       if (!delta) continue
       const before = body[axis]
+      const was = this.ground(body)
       body[axis] += delta
+      if (Math.abs(was - this.ground(body)) > 0.31) {
+        body[axis] = before
+        continue
+      }
       const x = body.x,
         z = body.z
       for (let j = grid(z - radius); j <= grid(z + radius); j++) {
@@ -175,7 +199,26 @@ export class Game {
     }
   }
 
+  platformAction() {
+    const p = this.player
+    for (const lift of this.platforms) {
+      if (distance(p, lift) > 2.7) continue
+      if (lift.height !== lift.target) return { lift, action: 'MOVING' }
+      if (cell(p.x) === lift.i && cell(p.z) === lift.j)
+        return { lift, action: lift.height ? 'DESCEND' : 'ASCEND' }
+      if (Math.abs(this.ground(p) - lift.height) > 0.35) return { lift, action: 'CALL LIFT' }
+      return { lift, action: 'STEP ON LIFT' }
+    }
+  }
+
   use() {
+    const call = this.platformAction()
+    if (call) {
+      if (call.action === 'MOVING' || call.action === 'STEP ON LIFT') return
+      call.lift.target = call.lift.height === 0 ? call.lift.upper : 0
+      this.sound(this.player, 'gate', call.lift, 0.75, 0.9)
+      return
+    }
     const p = this.player
     for (const d of this.doors) {
       if (d.active || distance(p, d) > 3.2) continue
@@ -189,6 +232,7 @@ export class Game {
       return
     }
     if (distance(p, this.lift) < 1.55) {
+      if (this.boss && !this.boss.dead) return this.say('Defeat Krampus')
       this.sound(p, 'gate', this.lift, 0.75, 0.72)
       this.mode = 'riding'
     }
@@ -208,7 +252,7 @@ export class Game {
     const slot = p.weapon ? 'shells' : 'ammo'
     if (!p[slot]) {
       if (p.gun && p[p.weapon ? 'ammo' : 'shells']) this.equip(1 - p.weapon)
-      else this.say('Out of ammo')
+      else return this.swing()
       this.cool = 0.18
       return
     }
@@ -275,15 +319,55 @@ export class Game {
     }
   }
 
-  damage(amount) {
+  damage(amount, source) {
     if (this.hurt > 0.32 || this.mode !== 'play') return
     const p = this.player,
       absorbed = Math.min(p.armor, Math.ceil(amount * 0.55))
+    if (source) this.hurtFrom = Math.atan2(source.x - p.x, p.z - source.z)
     p.armor -= absorbed
     p.hp = Math.max(0, p.hp - amount + absorbed)
     this.sound(p, 'hit', p, 0.88, 0.67)
     this.hurt = 0.43
     if (!p.hp) this.mode = 'dead'
+  }
+  strike(e, damage, where) {
+    const tint = e.type === 's' ? 0x85e2ff : e.type === 'n' ? 0xff8c31 : 0xe71d41
+    e.hp -= damage
+    e.pain = 0.1
+    e.alert = true
+    this.sound(this.player, 'hit', e, 0.68, e.hp <= 0 ? 0.74 : 1.04)
+    this.hit = 0.14
+    this.burst(where, tint, 9)
+    if (e.hp <= 0) {
+      e.dead = 0.001
+      this.kills++
+      this.burst(where, tint, 16, 1.3)
+      if (e.boss) {
+        this.burst(where, 0xff842f, 140, 2.1)
+        this.sound(this.player, 'blast', e, 1, 0.65)
+        this.say('Krampus defeated')
+      }
+    }
+  }
+
+  swing() {
+    const p = this.player
+    this.meleeAt = this.time
+    this.cool = 0.45
+    this.kick = 0
+    const hits = this.units.filter((e) => {
+      const angle = Math.atan2(e.x - p.x, p.z - e.z) - p.yaw
+      return !e.dead && distance(p, e) < 1.9 + e.radius && Math.cos(angle) > 0.68 && this.visible(p, e)
+    })
+    for (const e of hits) {
+      this.strike(e, 44, { x: e.x, y: this.ground(e) + e.height * 0.58, z: e.z })
+      if (e.type !== 'D') {
+        e.wind = 0
+        e.cooldown = Math.max(e.cooldown, 0.42)
+        for (let i = 0; i < 6; i++) this.move(e, Math.sin(p.yaw) * 0.08, -Math.cos(p.yaw) * 0.08)
+      }
+    }
+    if (!hits.length) this.sound(p, 'ice', p, 0.17, 0.73)
   }
   projectiles(dt) {
     const p = this.player
@@ -298,7 +382,8 @@ export class Game {
         b.y > this.roof(b.x, b.z) ||
         this.props.some((o) => distance(b, o) < 0.31)
       ) {
-        this.burst(b, b.tint, 6)
+        // Spawn sparks on the incoming side of the solid surface.
+        this.burst({ x: b.x - b.vx * dt, z: b.z - b.vz * dt, y: b.y - b.vy * dt }, b.tint, b.friendly ? 9 : 18)
         b.life = 0
         continue
       }
@@ -306,21 +391,11 @@ export class Game {
         for (const e of this.units) {
           if (e.dead || b.y > this.ground(e) + e.height + 0.08 || distance(e, b) > e.radius + 0.1) continue
           b.life = 0
-          e.hp -= b.damage
-          e.pain = 0.1
-          e.alert = true
-          this.sound(p, 'hit', e, 0.68, e.hp <= 0 ? 0.74 : 1.04)
-          this.hit = 0.14
-          this.burst(b, 0xe71d41, 9)
-          if (e.hp <= 0) {
-            e.dead = 0.001
-            this.kills++
-            this.burst(b, 0xb01937, 16, 1.3)
-          }
+          this.strike(e, b.damage, b)
           break
         }
       } else if (distance(p, b) < p.radius + 0.16 && b.y < this.ground(p) + 1.78) {
-        this.damage(b.damage)
+        this.damage(b.damage, { x: b.x - b.vx, z: b.z - b.vz })
         b.life = 0
       }
     }
@@ -407,16 +482,28 @@ export class Game {
         this.sound(p, 'ice', e, 0.58, e.type === 'D' ? 0.64 : 1)
         e.flash = 0.17
         e.cooldown = e.rate
+        if (e.boss) {
+          e.volley++
+          if (e.hp < e.maxHp / 2) e.cooldown = 0.97
+        }
         const y = this.ground(e) + e.height * 0.58,
           slope = (p.eye + 1.03 - y) / Math.max(0.05, d)
-        if (d < 1.4) this.damage(e.damage)
+        if (d < 1.4) this.damage(e.damage, e)
         else {
-          const spread = e.type === 'D' ? [-0.19, 0, 0.19] : e.type === 'n' ? [-0.045, 0.045] : [0]
+          const spread = e.boss
+            ? e.volley % 2 === 1
+              ? [-0.42, -0.21, 0, 0.21, 0.42]
+              : [-0.32, -0.12, 0.12, 0.32]
+            : e.type === 'D'
+              ? [-0.19, 0, 0.19]
+              : e.type === 'n'
+                ? [-0.045, 0.045]
+                : [0]
           for (const angle of spread)
             this.bolt(e, y, e.aim + angle, slope, {
               damage: e.damage,
-              speed: e.type === 'n' ? 12 : 7.6,
-              tint: e.type === 's' ? 0x3bf7ff : 0xff4025,
+              speed: e.type === 'n' ? 12 : e.boss ? 10 : e.type === 's' ? 6.45 : 7.6,
+              tint: e.type === 's' || (e.boss && e.volley % 2 === 0) ? 0x3bf7ff : 0xff4025,
             })
         }
       }
@@ -425,10 +512,11 @@ export class Game {
       e.aim = Math.atan2(p.x - e.x, e.z - p.z)
     } else if (d > 1.17 && e.flash <= 0 && e.pain <= 0) {
       const pace = (e.speed * dt) / d
-      const sidestep = d < 8 ? 0.5 * Math.sin(this.time * 2 + e.seed) : 0
+      const sidestep = d < 10 ? (e.type === 'e' ? 0.87 : 0.5) * Math.sin(this.time * 2 + e.seed) : 0
       const dx = p.x - e.x,
         dz = p.z - e.z
-      this.move(e, (dx + dz * sidestep) * pace, (dz - dx * sidestep) * pace)
+      const advance = (e.boss || e.type === 'n') && d < 5 ? -0.23 : 1
+      this.move(e, (dx * advance + dz * sidestep) * pace, (dz * advance - dx * sidestep) * pace)
       e.walking = true
     }
   }
@@ -442,6 +530,9 @@ export class Game {
     }
     if (this.mode !== 'play') return
     this.time += dt
+    for (const lift of this.platforms) {
+      lift.height += clamp(lift.target - lift.height, -dt * 2, dt * 2)
+    }
     const p = this.player
     for (const k of ['cool', 'hurt', 'hit', 'notice', 'kick'])
       this[k] = Math.max(0, this[k] - dt * (k === 'kick' ? 5 : 1))
@@ -451,13 +542,16 @@ export class Game {
     const speed = (input.run ? 8.6 : 5.7) / Math.max(1, Math.hypot(input.right, input.forward))
     p.vx = ease(p.vx, (input.forward * s + input.right * c) * speed, dt)
     p.vz = ease(p.vz, (-input.forward * c + input.right * s) * speed, dt)
-    const v = Math.hypot(p.vx, p.vz)
+    const prevX = p.x,
+      prevZ = p.z
+    this.move(p, p.vx * dt, p.vz * dt)
+    const v = Math.hypot(p.x - prevX, p.z - prevZ) / dt
     p.walk += dt * v * 1.76
     p.bob = ease(p.bob, Math.min(1, v / 5), dt)
-    this.move(p, p.vx * dt, p.vz * dt)
     p.eye = ease(p.eye, this.ground(p), dt)
     this.collect()
-    if (input.fire && !this.cool) this.fire()
+    if (input.melee && !this.cool) this.swing()
+    else if (input.fire && !this.cool) this.fire()
     for (const d of this.doors) if (d.active) d.open = Math.min(1, d.open + dt * 1.1)
     for (const e of this.units) this.think(e, dt)
     this.projectiles(dt)

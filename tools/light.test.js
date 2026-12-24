@@ -59,3 +59,24 @@ test('an actual door blocks a torch on the far side until it opens', () => {
   gate.open = 1
   assert.ok(sample() > 0)
 })
+
+test('fallback updates the 3D texture once per gate visibility change', async () => {
+  const { lightUpdates } = await import('../src/light-updates.js')
+  const g = new Game(),
+    lamps = [{ u: 9, v: 4, y: 3.4, cold: false }]
+  const source = bakeVolume(g, lamps)
+  const texture = { image: { data: source.data.slice() }, needsUpdate: false }
+  const job = lightUpdates(g, lamps, texture)
+  const d = g.doors.find((d) => d.type === 'G')
+  d.open = 0.6
+  job.update()
+  assert.equal(texture.needsUpdate, false)
+  d.open = 1
+  job.update()
+  assert.equal(texture.needsUpdate, true)
+  assert.ok(texture.image.data.some((value, i) => value !== source.data[i]))
+  texture.needsUpdate = false
+  job.update()
+  assert.equal(texture.needsUpdate, false)
+  job.stop()
+})

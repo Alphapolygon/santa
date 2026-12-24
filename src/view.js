@@ -1,5 +1,5 @@
 import * as T from '../vendor/three.webgpu.min.js'
-import { TILE } from './levels.js'
+import { options } from './options.js'
 import { dungeon } from './dungeon.js'
 
 import { sprite, paint } from './art.js'
@@ -16,6 +16,24 @@ function effects(scene) {
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
   mesh.frustumCulled = false
   scene.add(mesh)
+  const { c, p } = paint(48)
+  const gradient = p.createRadialGradient(24, 24, 1, 24, 24, 24)
+  gradient.addColorStop(0, '#ffffffdb')
+  gradient.addColorStop(0.3, '#ffffff84')
+  gradient.addColorStop(1, '#ffffff00')
+  p.fillStyle = gradient
+  p.fillRect(0, 0, 48, 48)
+  const orbs = Array.from({ length: 14 }, () => {
+    const halo = sprite(c, 0.79, 0.79)
+    Object.assign(halo.material, {
+      blending: T.AdditiveBlending,
+      transparent: true,
+      alphaTest: 0,
+      depthWrite: false,
+    })
+    scene.add(halo)
+    return halo
+  })
   let count = 0
   function particle(tint, x, y, z, w, d = w, angle = 0, pitch = 0) {
     if (count >= 1024) return
@@ -28,17 +46,46 @@ function effects(scene) {
   }
   return (game) => {
     count = 0
+    let used = 0
+    for (const orb of orbs) orb.visible = false
     for (const b of game.shots) {
       const theta = Math.atan2(b.vx, b.vz)
       const pitch = -Math.atan2(b.vy, Math.hypot(b.vx, b.vz))
-      const w = b.friendly ? 0.036 : 0.13
-      particle(b.tint, b.x, b.y, b.z, w, b.friendly ? 0.76 : 0.22, theta, pitch)
-      particle(0xfffdd4, b.x, b.y, b.z, w * 0.52, b.friendly ? 0.8 : 0.25, theta, pitch)
-      if (!b.friendly)
-        for (let k = 1; k < 6; k++) {
-          const d = 0.012 * k
-          particle(b.tint, b.x - b.vx * d, b.y - b.vy * d, b.z - b.vz * d, w * (1 - k / 6), 0.15, theta, pitch)
+      // The visible tracer starts just below the camera at the muzzle, then
+      // converges with the ballistic path before reaching the target.
+      if (b.friendly) {
+        const age = 2.9 - b.life
+        for (let i = 0; i < 6; i++) {
+          const lag = 0.0035 * i
+          if (lag > age - 0.005) break
+          const drop = 0.16 * Math.max(0, 1 - (age - lag) * 9) ** 2
+          particle(
+            i === 0 ? 0xfff8ba : b.tint,
+            b.x - b.vx * lag,
+            b.y - b.vy * lag - drop,
+            b.z - b.vz * lag,
+            0.033 - i * 0.004,
+            0.19,
+            theta,
+            pitch,
+          )
         }
+        continue
+      }
+      if (used < orbs.length) {
+        const orb = orbs[used++]
+        orb.visible = true
+        orb.position.set(b.x, b.y, b.z)
+        orb.material.color.setHex(b.tint)
+        orb.material.opacity = options.dim ? 0.38 : 0.86
+      }
+      const w = 0.13
+      particle(b.tint, b.x, b.y, b.z, w, 0.22, theta, pitch)
+      particle(0xfffdd4, b.x, b.y, b.z, w * 0.52, 0.25, theta, pitch)
+      for (let k = 1; k < 6; k++) {
+        const d = 0.012 * k
+        particle(b.tint, b.x - b.vx * d, b.y - b.vy * d, b.z - b.vz * d, w * (1 - k / 6), 0.15, theta, pitch)
+      }
     }
     for (const s of game.sparks) particle(s.tint, s.x, s.y, s.z, s.size * Math.min(1, s.life * 7))
     mesh.count = count
@@ -53,7 +100,10 @@ export function makeView(game) {
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(72, 1, 0.04, 90)
   scene.background = new T.Color(0x291e39)
-  scene.fog = new T.FogExp2(0x160f22, 0.049)
+  scene.fog = new T.FogExp2(
+    game.level.theme === 'ice' ? 0x16274a : 0x160f22,
+    game.level.theme === 'ice' ? 0.039 : 0.049,
+  )
 
   const fx = effects(scene)
   const lights = dungeon(scene, game)
@@ -94,12 +144,19 @@ export function makeView(game) {
   }
   const update = (t, aspect) => {
     const p = game.player
-    if (camera.aspect !== aspect) {
+    if (camera.aspect !== aspect || camera.fov !== options.fov) {
+      camera.fov = options.fov
       camera.aspect = aspect
       camera.updateProjectionMatrix()
     }
-    camera.position.set(p.x, p.eye + p.height + Math.sin(p.walk * 2) * 0.036 * p.bob, p.z)
-    camera.rotation.set(p.pitch + game.kick * 0.025, -p.yaw, Math.sin(p.walk) * 0.005 * p.bob, 'YXZ')
+    const bob = options.still ? 0 : p.bob
+    camera.position.set(p.x, p.eye + p.height + Math.sin(p.walk * 2) * 0.036 * bob, p.z)
+    camera.rotation.set(
+      p.pitch + (options.still ? 0 : game.kick * 0.025),
+      -p.yaw,
+      Math.sin(p.walk) * 0.005 * bob,
+      'YXZ',
+    )
 
     lights(t)
     for (const d of game.doors) d.obj.position.y = game.ground(d) + 2.1 + d.open * 4.3
@@ -110,9 +167,26 @@ export function makeView(game) {
     for (const e of game.units) {
       e.obj.animate(t)
       e.obj.position.y += game.ground(e)
+      lights.tint(e.obj, t)
       e.shadow.position.set(e.x, game.ground(e) + 0.018, e.z)
     }
     fx(game)
   }
-  return { scene, camera, update }
+  function dispose() {
+    const geometries = new Set(),
+      materials = new Set()
+    scene.traverse((o) => {
+      if (o.isInstancedMesh) o.dispose()
+      if (o.geometry && !o.isSprite) geometries.add(o.geometry)
+      if (o.material) materials.add(o.material)
+    })
+    for (const g of geometries) g.dispose()
+    for (const m of materials) {
+      if (!m.userData.sharedAnimation) m.map?.dispose()
+      m.dispose()
+    }
+    lights.dispose()
+    scene.clear()
+  }
+  return { scene, camera, update, dispose }
 }

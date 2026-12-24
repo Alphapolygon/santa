@@ -1,7 +1,9 @@
+import { options, optionKey, optionPoint } from './options.js'
 import { reveal, automap } from './map.js'
-import { prepareAudio, startAudio, toggleMute, playEffect } from './audio.js'
+import { prepareAudio, startAudio, toggleMute, playEffect, setVolume } from './audio.js'
 import * as T from '../vendor/three.webgpu.min.js'
-import { Game, clamp } from './game.js'
+import { Campaign } from './campaign.js'
+import { clamp } from './game.js'
 import { makeView } from './view.js'
 import { drawHud } from './hud.js'
 
@@ -12,8 +14,10 @@ const renderer = new T.WebGPURenderer({ canvas: world })
 await renderer.init()
 console.info(renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2')
 prepareAudio()
-const game = new Game(0, playEffect)
-const view = makeView(game)
+setVolume(options.volume)
+const campaign = new Campaign(playEffect)
+let game = campaign.enter()
+let view = makeView(game)
 function resize() {
   const ratio = innerWidth / innerHeight
   hud.width = Math.round(360 * ratio)
@@ -36,7 +40,16 @@ function pause() {
 }
 function start() {
   if (game.mode === 'riding') return
-  if (game.mode === 'dead' || game.mode === 'won') return location.reload()
+  if (game.mode === 'dead' || game.mode === 'won') {
+    keys.clear()
+    shooting = tap = dragging = false
+    view.dispose()
+    game = campaign.after(game)
+    view = makeView(game)
+    game.say(game.level.name)
+    previous = performance.now()
+    bank = 0
+  }
   startAudio()
   game.mode = 'play'
   if (!document.pointerLockElement) hud.requestPointerLock?.()?.catch(() => {})
@@ -48,7 +61,16 @@ document.addEventListener('pointerlockchange', () => {
 window.addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.altKey || e.metaKey) return
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) e.preventDefault()
+  if (game.mode === 'paused' && optionKey(e.code)) {
+    setVolume(options.volume)
+    return
+  }
   if (e.repeat) return
+  if (e.code === 'KeyF') {
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
+    else document.documentElement.requestFullscreen?.()?.catch(() => {})
+    return
+  }
   if (e.code === 'KeyM') return game.say(toggleMute() ? 'Sound on' : 'Muted')
   if (e.code === 'Escape' || (e.code === 'KeyP' && game.mode === 'play')) return pause()
   if (game.mode !== 'play') {
@@ -56,6 +78,7 @@ window.addEventListener('keydown', (e) => {
     return
   }
   keys.add(e.code)
+  if (e.code === 'KeyV' && !game.cool) game.swing()
   if (e.code === 'KeyE') game.use()
   if (e.code === 'Space') tap = true
   if (e.code === 'Digit1') game.equip(0)
@@ -63,6 +86,15 @@ window.addEventListener('keydown', (e) => {
 })
 window.addEventListener('keyup', (e) => keys.delete(e.code))
 hud.addEventListener('mousedown', (e) => {
+  if (game.mode === 'paused') {
+    const x = (e.clientX / innerWidth) * hud.width - hud.width / 2
+    const y = (e.clientY / innerHeight) * 360
+    if (optionPoint(x, y)) {
+      setVolume(options.volume)
+      return
+    }
+    if (y < 234 || y > 274 || Math.abs(x) > 115) return
+  }
   if (game.mode !== 'play') return start()
   if (e.button === 0) shooting = tap = true
   if (e.button === 2) dragging = true
@@ -84,8 +116,9 @@ window.addEventListener('mouseup', (e) => {
 window.addEventListener('mousemove', (e) => {
   if (game.mode !== 'play' || (!document.pointerLockElement && !dragging)) return
   const p = game.player
-  p.yaw += e.movementX * 0.00235
-  p.pitch = clamp(p.pitch - e.movementY * 0.002, -0.82, 0.82)
+  const factor = options.sensitivity * 0.01
+  p.yaw += e.movementX * 0.00235 * factor
+  p.pitch = clamp(p.pitch - e.movementY * 0.002 * factor * (options.invert ? -1 : 1), -0.82, 0.82)
 })
 function input() {
   const k = (key) => Number(keys.has(key))
@@ -94,6 +127,7 @@ function input() {
     right: k('KeyD') - k('KeyA'),
     turn: k('ArrowRight') - k('ArrowLeft'),
     run: k('ShiftLeft') || k('ShiftRight'),
+    melee: keys.has('KeyV'),
     fire: shooting || keys.has('Space') || tap,
   }
 }
@@ -102,7 +136,7 @@ let previous = 0,
   bank = 0
 const step = 1 / 120
 renderer.setAnimationLoop((ms) => {
-  bank += Math.min(0.1, (ms - previous) * 0.001)
+  bank += clamp((ms - previous) * 0.001, 0, 0.1)
   previous = ms
   while (bank >= step) {
     game.step(step, input())

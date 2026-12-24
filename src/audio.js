@@ -4,7 +4,12 @@ const data = new Map(),
   buffers = new Map(),
   last = new Map()
 let context, master
-let enabled = true
+let enabled = true,
+  volume = 0.64
+export function setVolume(percent) {
+  volume = percent * 0.008
+  if (master) master.gain.setTargetAtTime(enabled ? volume : 0, context.currentTime, 0.015)
+}
 
 export function prepareAudio() {
   for (const name of tracks) {
@@ -23,7 +28,7 @@ export function startAudio() {
   if (!context) {
     context = new AudioContext()
     master = context.createGain()
-    master.gain.value = enabled ? 0.64 : 0
+    master.gain.value = enabled ? volume : 0
     master.connect(context.destination)
     for (const name of tracks) {
       data
@@ -40,7 +45,7 @@ export function startAudio() {
 
 export function toggleMute() {
   enabled = !enabled
-  if (master) master.gain.setTargetAtTime(enabled ? 0.64 : 0, context.currentTime, 0.01)
+  if (master) master.gain.setTargetAtTime(enabled ? volume : 0, context.currentTime, 0.01)
   return enabled
 }
 

@@ -1,5 +1,25 @@
+import { lightUpdates } from './light-updates.js'
+import { iceArt } from './vault.js'
+import { iron } from './foundry.js'
 import * as T from '../vendor/three.webgpu.min.js'
 import { paint, texture, random } from './art.js'
+
+// shader-art-coding, noise.glsl. Port the lattice interpolation to Three TSL
+// and use its unsigned PCG hash instead of GLSL bit casts. Keep grain separate
+// from the trim, lettering and rivets painted in the original tile coordinates.
+function valueNoise(point) {
+  const { mix, hash } = T.TSL
+  const i = point.floor(),
+    f = point.fract()
+  const u = f
+    .mul(f)
+    .mul(f)
+    .mul(f.mul(f.mul(6).sub(15)).add(10))
+  const id = i.x.add(2048).add(i.y.add(2048).mul(4096))
+  const lower = mix(hash(id), hash(id.add(1)), u.x)
+  const upper = mix(hash(id.add(4096)), hash(id.add(4097)), u.x)
+  return mix(lower, upper, u.y)
+}
 
 function noise(p, rng, density) {
   const { width: w, height: h } = p.canvas
@@ -10,6 +30,8 @@ function noise(p, rng, density) {
 }
 
 function pattern(kind) {
+  if (['frost', 'glass', 'clock', 'night'].includes(kind)) return iceArt(kind)
+  if (['furnace', 'iron', 'track', 'grate'].includes(kind)) return iron(kind)
   const { c, p, rect, line, poly } = paint(128),
     rng = random()
   const floor = kind === 'floor' || kind === 'rug'
@@ -242,10 +264,55 @@ export function lightField(game, lamps) {
     .add(vec3(1, 0.72, 0.44).mul(flash))
     .mul(light.b.mul(0.65).add(0.35))
     .mul(shade)
-  const cache = {}
-  let doorState = 0
+  const cache = {},
+    textures = [map]
+  const updates = lightUpdates(game, lamps, map)
+  // Billboard materials share the same world-space probes. Interpolate here
+  // once per actor to keep its tiny painted highlights intact.
+  function tint(o, t) {
+    const data = map.image.data
+    const [nx, ny, nz] = size
+    const x = (o.position.x + TILE / 2) / pitch - 0.5
+    const y = (o.position.y - minY) / pitch - 0.5
+    const z = (o.position.z + TILE / 2) / pitch - 0.5
+    const i = Math.floor(x),
+      j = Math.floor(y),
+      k = Math.floor(z)
+    let warm = 0,
+      cold = 0
+    for (let dz = 0; dz < 2; dz++)
+      for (let dy = 0; dy < 2; dy++)
+        for (let dx = 0; dx < 2; dx++) {
+          if (j + dy < 0 || j + dy >= ny || k + dz < 0 || k + dz >= nz) continue
+          const index = (i + dx + nx * (j + dy + ny * (k + dz))) * 4
+          const weight = ((dx ? x - i : 1 - x + i) * (dy ? y - j : 1 - y + j) * (dz ? z - k : 1 - z + k)) / 255
+          warm += weight * data[index]
+          cold += weight * data[index + 1]
+        }
+    warm = warm ** 2 * (1 + 0.07 * Math.sin(t * 13 + z))
+    cold = cold ** 2
+    const c = o.material.color
+    const flash =
+      (kick.value * 3) /
+      (1 + 0.08 * ((game.player.x - o.position.x) ** 2 + (game.player.z - o.position.z) ** 2))
+    c.r *= 0.76 + 0.89 * warm + 0.08 * cold + flash
+    c.g *= 0.72 + 0.35 * warm + 0.61 * cold + 0.7 * flash
+    c.b *= 0.8 + 0.06 * warm + 0.98 * cold + 0.5 * flash
+    for (const light of movers) {
+      const f = 1 / (1 + light.pos.value.distanceToSquared(o.position) * 2.8)
+      const glow = light.tint.value
+      c.r *= 1 + glow.r * f
+      c.g *= 1 + glow.g * f
+      c.b *= 1 + glow.b * f
+    }
+  }
   return {
     kick,
+    tint,
+    dispose() {
+      updates.stop()
+      for (const t of textures) t.dispose()
+    },
     update() {
       const p = game.player
       const d = (b) => (b.x - p.x) ** 2 + (b.z - p.z) ** 2
@@ -259,17 +326,42 @@ export function lightField(game, lamps) {
         pos.value.set(b.x, b.y, b.z)
         tint.value.setHex(b.tint).multiplyScalar(3.2)
       })
-      // Recalculate on visibility transitions, never on every frame.
-      const open = game.doors.filter((d) => d.open >= 0.85).length
-      if (open === doorState) return
-      doorState = open
-      map.image.data.set(bakeVolume(game, lamps).data)
-      map.needsUpdate = true
+      updates.update()
     },
     material(kind) {
       if (!cache[kind]) {
         const m = new T.MeshBasicNodeMaterial()
-        m.colorNode = sample(pattern(kind)).rgb.mul(rgb)
+        const art = pattern(kind)
+        textures.push(art)
+        const base = sample(art).rgb
+        m.colorNode = base.mul(rgb)
+        const face = T.TSL.vec2(q.x.add(q.z), q.y)
+        if (kind === 'wall' || kind === 'iron' || kind === 'floor') {
+          const surface = kind === 'floor' ? q.xz : face
+          const worn = valueNoise(surface.mul(1.33)).mul(0.34).add(0.81)
+          m.colorNode = m.colorNode.mul(worn)
+        }
+        if (kind === 'glass' || kind === 'clock') {
+          const sparkle = sin(q.y.mul(2).add(q.z).add(q.x).add(time)).mul(0.12).add(0.9)
+          const bands = base.b.smoothstep(0.22, 0.55).add(base.r.smoothstep(0.61, 0.96))
+          m.colorNode = base.mul(rgb.mul(0.62).add(bands.mul(sparkle)))
+        }
+        if (kind === 'night') {
+          const veil = valueNoise(q.xz.mul(0.36).add(T.TSL.vec2(time.mul(0.08), 0)))
+          m.colorNode = base.add(vec3(0.006, 0.145, 0.16).mul(veil.pow(2.2)))
+        }
+        if (kind === 'frost') {
+          const view = cameraPosition.sub(q).normalize()
+          const gloss = float(1).sub(view.y.abs()).clamp(0, 1).pow(3)
+          const glint = valueNoise(q.xz.mul(T.TSL.vec2(3.2, 0.9)))
+          m.colorNode = m.colorNode.add(vec3(0.12, 0.22, 0.38).mul(gloss).mul(glint))
+        }
+        if (kind === 'furnace') {
+          const hot = base.r.smoothstep(0.7, 0.93)
+          const plume = face.mul(T.TSL.vec2(6, 2.1)).sub(T.TSL.vec2(0, time.mul(3.2)))
+          const wave = valueNoise(plume).mul(1.98).add(0.42)
+          m.colorNode = m.colorNode.add(base.mul(hot).mul(wave))
+        }
         cache[kind] = m
       }
       return cache[kind]

@@ -65,3 +65,38 @@ test('player can climb the central stairs and ride the lift', () => {
   assert.equal(g.mode, 'won')
   assert.ok(p.eye < -2)
 })
+
+test('empty weapons trigger a close-range cane attack without using ammo', () => {
+  const game = new Game()
+  const e = game.units.find((e) => e.type === 'e')
+  game.player.ammo = 0
+  game.player.x = e.x
+  game.player.z = e.z + 1.6
+  run(game, 0.1, { fire: true })
+  assert.equal(game.shots.length, 0)
+  assert.equal(game.player.ammo, 0)
+  assert.ok(e.dead)
+  assert.equal(game.kills, 1)
+})
+
+test('inventory survives the lift, but level keys and failed attempts do not', async () => {
+  const { Campaign } = await import('../src/campaign.js')
+  const campaign = new Campaign()
+  const first = campaign.enter()
+  first.mode = 'won'
+  Object.assign(first.player, { key: true, gun: true, shells: 12, hp: 22 })
+  first.kills = 5
+  const second = campaign.after(first)
+  assert.equal(second.stage, 1)
+  assert.equal(second.total.kills, 5)
+  assert.equal(second.player.key, false)
+  assert.ok(second.player.gun)
+  assert.equal(second.player.hp, 65)
+  second.mode = 'dead'
+  second.player.shells = 0
+  second.player.hp = 0
+  const retry = campaign.after(second)
+  assert.equal(retry.player.shells, 12)
+  assert.equal(retry.player.hp, 65)
+  assert.equal(retry.stage, 1)
+})

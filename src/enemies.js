@@ -17,7 +17,7 @@ const bone = ['#553039', '#ac6856', '#eab580', '#fff0bc']
 
 // A 64 px cel has a one pixel silhouette. Figures are assembled from shaded
 // volumes with separate joints, so feet, robe, weapon and face move independently.
-function cel(type, frame) {
+export function cel(type, frame, boss = false) {
   const { c, p, rect: R, line: L, oval: O, poly: P } = paint(64)
   const rng = random(33)
   const idle = frame < 4,
@@ -316,6 +316,16 @@ function cel(type, frame) {
       R(bone[2], 31 + s * 2, 29, 2, 2)
     }
   }
+  if (boss) {
+    P(ink, 19, 3, 26, 8, 32, 1, 38, 8, 45, 3, 42, 15, 22, 15)
+    P(gold[1], 20, 4, 26, 9, 32, 2, 38, 9, 44, 4, 41, 13, 23, 13)
+    P(gold[3], 22, 7, 26, 10, 32, 3, 38, 10, 42, 7, 40, 11, 24, 11)
+    R(gold[2], 23, 11, 19, 2)
+    R(ink, 29, 8, 7, 6)
+    O('#2ae4ff', 32, 10, 2)
+    R('#fffce9', 31, 9, 2, 2)
+    for (const n of [24, 39]) R('#ff311b', n, 10, 2, 2)
+  }
   if (aim || fire) {
     const y = fire ? 34 : 37
     if (guard || elf) {
@@ -353,14 +363,16 @@ const hidePalette = [fur, hide, rose, peach],
   brass = '#a3391a'
 const cache = new Map()
 export function actor(e) {
-  if (!cache.has(e.type)) {
+  const key = e.boss ? 'king' : e.type
+  if (!cache.has(key)) {
     cache.set(
-      e.type,
-      Array.from({ length: 13 }, (_, i) => texture(cel(e.type, i))),
+      key,
+      Array.from({ length: 13 }, (_, i) => texture(cel(e.type, i, e.boss))),
     )
   }
-  const frames = cache.get(e.type)
+  const frames = cache.get(key)
   const o = new T.Sprite(new T.SpriteMaterial({ map: frames[0], alphaTest: 0.45, transparent: false }))
+  o.material.userData.sharedAnimation = true
   o.scale.set(e.height, e.height, 1)
   o.position.set(e.x, e.height * 0.5, e.z)
   o.animate = (t) => {

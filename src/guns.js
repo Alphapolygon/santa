@@ -1,3 +1,4 @@
+import { options } from './options.js'
 import { paint, random } from './art.js'
 
 const ink = '#100d1c',
@@ -238,24 +239,78 @@ function shell(long) {
 }
 const cases = [shell(false), shell(true)]
 
+function peppermint() {
+  const { c, rect: R, line: L, poly: P, oval: O } = paint(150, 210)
+  const curve = []
+  for (let i = 0; i <= 70; i++) {
+    const a = 3.45 - (i / 70) * 3.45
+    curve.push([54 + 30 * Math.cos(a), 41 - 30 * Math.sin(a)])
+  }
+  for (let i = 42; i < 140; i++) curve.push([84, i])
+  for (const [x, y] of curve) O(ink, x, y, 10)
+  curve.forEach(([x, y], i) => {
+    const candy = i % 21 < 11
+    O(candy ? leather : steel, x, y, 8)
+    O(candy ? red : silver, x - 1, y - 1, 7)
+    O(candy ? scarlet : white, x - 2, y - 2, 5)
+    R('#ffedc5', x - 5, y - 3, 2, 2)
+  })
+  P(ink, 55, 210, 61, 126, 108, 124, 145, 210)
+  P(red, 60, 210, 65, 136, 104, 144, 141, 210)
+  P(scarlet, 70, 202, 69, 151, 87, 166, 94, 210)
+  for (let i = 0; i < 7; i++) {
+    const x = 61 + i * 8,
+      y = 161 - i * 2
+    O(ink, x, y, 9, 12)
+    O(silver, x, y, 8, 11)
+    O(white, x - 1, y - 3, 7, 7)
+  }
+  O(ink, 85, 131, 28, 25)
+  O(violet, 85, 130, 26, 23)
+  for (let i = 0; i < 4; i++) {
+    const x = 62 + i * 11,
+      y = 124 + i * 2
+    O(ink, x, y, 8, 14)
+    O(edge, x, y - 1, 7, 12)
+    O(steel, x - 1, y - 4, 5, 7)
+    R(silver, x - 3, y - 9, 6, 2)
+  }
+  L(ink, 84, 135, 102, 124, 13)
+  L(violet, 85, 136, 103, 125, 10)
+  L(steel, 86, 136, 104, 125, 3)
+  return c
+}
+const cane = peppermint()
+
 export function drawGun(g, game, t, baseline) {
   const p = game.player
+  const swing = (game.time - (game.meleeAt ?? -1)) / 0.45
+  if (swing < 1) {
+    const speed = Math.sin(Math.PI * swing)
+    g.save()
+    g.translate(Math.round(g.canvas.width / 2 + 169 - speed * 169), Math.round(327 - speed * 140))
+    g.rotate(0.48 - speed * 1.52)
+    g.drawImage(cane, -80, -83)
+    g.restore()
+    return
+  }
+  const bob = options.still ? 0 : p.bob
   const age = game.time - (game.firedAt ?? -100)
   const heavy = p.weapon === 1
   const cycle = heavy && age < 0.72 ? Math.sin(Math.PI * Math.min(1, Math.max(0, (age - 0.12) / 0.6))) : 0
   const switchBob = Math.max(0, 1 - (game.time - (game.switchedAt ?? -10)) * 5)
-  const x = Math.round(g.canvas.width / 2 + Math.sin(p.walk) * p.bob * 7 + cycle * 19)
+  const x = Math.round(g.canvas.width / 2 + Math.sin(p.walk) * bob * 7 + cycle * 19)
   const y = Math.round(
     baseline -
       105 +
       game.kick * 11 +
-      Math.abs(Math.cos(p.walk)) * p.bob * 5 +
-      Math.sin(t * 2) * 1.3 +
+      Math.abs(Math.cos(p.walk)) * bob * 5 +
+      (options.still ? 0 : Math.sin(t * 2) * 1.3) +
       switchBob * 95 +
       cycle * 39,
   )
   const recoil = game.kick * (heavy ? 19 : 10)
-  if (game.kick > 0.56) {
+  if (game.kick > 0.56 && !options.dim) {
     const flash = flashes[Math.floor(game.time * 80) % flashes.length]
     if (heavy) {
       g.drawImage(flash, x - 91, y - 100)

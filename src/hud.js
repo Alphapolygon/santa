@@ -1,3 +1,4 @@
+import { options, optionsPanel } from './options.js'
 import { drawGun } from './guns.js'
 import { santa } from './santa.js'
 import { paint, random } from './art.js'
@@ -124,7 +125,7 @@ export function drawHud(g, game, t) {
         }
   }
   if (mode !== 'ready') drawGun(g, game, t, 311)
-  if (game.hurt > 0) rect('rgba(222,0,15,' + game.hurt + ')', 0, 0, w, h)
+  if (game.hurt > 0) rect('rgba(222,0,15,' + game.hurt * (options.dim ? 0.2 : 1) + ')', 0, 0, w, h)
   const shrink = Math.min(1, w / 442)
   const native = shrink < 1 ? 442 : w,
     mid = Math.floor(native / 2)
@@ -145,6 +146,18 @@ export function drawHud(g, game, t) {
   counter(170, game.kills + '/' + game.units.length, 'ivory')
   g.restore()
   if (mode === 'play') {
+    if (game.hurt > 0 && game.hurtFrom !== undefined) {
+      const angle = game.hurtFrom - p.yaw
+      g.save()
+      g.globalAlpha = Math.min(1, game.hurt * 6)
+      g.translate(x, 180)
+      g.rotate(angle)
+      for (let j = 0; j < 9; j++) {
+        rect(ink, -j - 2, -65 + j, 5 + j * 2, 2)
+        rect(j < 3 ? '#ffc069' : '#fa3833', -j, -65 + j, 1 + j * 2, 1)
+      }
+      g.restore()
+    }
     const nearby = game.doors.find((d) => !d.active && Math.hypot(d.x - p.x, d.z - p.z) < 3.2)
     let prompt = nearby
       ? nearby.type === 'S'
@@ -154,11 +167,24 @@ export function drawHud(g, game, t) {
           : 'STAR KEY NEEDED'
       : ''
     if (Math.hypot(p.x - game.lift.x, p.z - game.lift.z) < 1.55) prompt = '[E] USE LIFT'
+    const lift = game.platformAction()
+    if (lift) prompt = (['MOVING', 'STEP ON LIFT'].includes(lift.action) ? '' : '[E] ') + lift.action
     if (prompt) {
       panel(g, x, 210, prompt.length * 6 + 20, 19)
       center(prompt, 216)
     }
-    if (p.key) letters(g, 'STAR KEY', w - 44, 18, gold)
+    if (p.key && !game.doors.some((d) => d.type === 'G' && d.active)) letters(g, 'STAR KEY', w - 44, 18, gold)
+    const boss = game.boss
+    if (boss?.alert && !boss.dead) {
+      const size = Math.min(w - 32, 226)
+      rect(ink, x - size / 2 - 3, 24, size + 6, 10)
+      rect('#d19453', x - size / 2 - 2, 25, size + 4, 8)
+      rect('#3f1425', x - size / 2, 26, size, 6)
+      const health = Math.ceil((size * boss.hp) / boss.maxHp)
+      rect('#ce1e30', x - size / 2, 26, health, 6)
+      rect('#ff6342', x - size / 2, 26, health, 2)
+      center('KRAMPUS', 12, ivory, 1, 1, 2)
+    }
     if (game.notice > 0) center(game.message, 51, ivory, 1, 1)
     return
   }
@@ -169,23 +195,61 @@ export function drawHud(g, game, t) {
   if (mode === 'ready') {
     const width = Math.min(w - 8, logo.width)
     g.drawImage(logo, x - Math.floor(width / 2), 13, width, Math.round((logo.height * width) / logo.width))
-    center('01   /   ' + game.level.name, 110, ivory, 1, 1, 2)
+    center(String(game.stage + 1).padStart(2, '0') + '   /   ' + game.level.name, 110, ivory, 1, 1, 2)
   } else {
     rect('#0f091a7d', 0, 0, w, 310)
-    center({ paused: 'PAUSED', dead: 'SANTA DOWN', won: 'LEVEL CLEAR' }[mode], 75, ramp.gold, 3, 2, 5)
-    center(game.kills + ' KILLS    ' + game.secrets + ' SECRETS    ' + Math.floor(game.time) + ' SEC', 114)
-    if (mode === 'paused') {
-      center('TAB   MAP       M   SOUND', 147)
-      center('1   CANNON      2   SHOTGUN', 162)
-      center('ESC   PAUSE     E   USE', 177)
+    const final = mode === 'won' && !game.hasNext
+    center(
+      { paused: 'PAUSED', dead: 'SANTA DOWN', won: final ? 'CHRISTMAS SAVED' : 'LEVEL CLEAR' }[mode],
+      mode === 'paused' ? 23 : 75,
+      ramp.gold,
+      3,
+      2,
+      5,
+    )
+    center(
+      game.kills + ' KILLS    ' + game.secrets + ' SECRETS    ' + Math.floor(game.time) + ' SEC',
+      mode === 'paused' ? 55 : 114,
+    )
+    if (mode === 'won') {
+      if (final) {
+        const total = game.total ?? { kills: 0, secrets: 0, time: 0 }
+        center('CAMPAIGN TOTAL', 153, ramp.gold, 1, 1, 2)
+        center(
+          total.kills +
+            game.kills +
+            ' KILLS    ' +
+            (total.secrets + game.secrets) +
+            ' SECRETS    ' +
+            Math.floor(game.time + total.time) +
+            ' SEC',
+          174,
+        )
+        center('THE SLEIGH RIDES AT MIDNIGHT', 202, ivory, 1, 0, 2)
+      } else {
+        center('NEXT FLOOR', 155, ramp.gold, 1, 1, 2)
+        center(game.nextName, 175, ramp.ivory, 2, 1, 2)
+      }
     }
+    if (mode === 'paused') optionsPanel(g)
   }
-  const action = { ready: 'CLICK TO PLAY', paused: 'RESUME', dead: 'TRY AGAIN', won: 'PLAY AGAIN' }[mode]
+  const action = {
+    ready: 'CLICK TO PLAY',
+    paused: 'RESUME',
+    dead: 'TRY AGAIN',
+    won: game.hasNext ? 'NEXT LEVEL' : 'PLAY AGAIN',
+  }[mode]
   const offset = Math.round(Math.sin(t * 5) * 2)
   panel(g, x, 238, 222, 31, true)
   center(action, 246, ramp.ivory, 2, 1, 2)
   letters(g, '>', x - 98 + offset, 249, gold, 1, 1)
   letters(g, '<', x + 98 - offset, 249, gold, 1, 1)
   rect('#100b1bd6', x - 169, 277, 338, 16)
-  center('WASD MOVE   MOUSE AIM   LMB FIRE   SHIFT RUN   E USE', 281, ivory)
+  center(
+    mode === 'paused'
+      ? 'TAB MAP   V CANE   M MUTE   1/2 GUNS   F FULLSCREEN'
+      : 'WASD MOVE   MOUSE AIM   LMB FIRE   SHIFT RUN   E USE',
+    281,
+    ivory,
+  )
 }
