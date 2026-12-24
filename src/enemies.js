@@ -385,15 +385,18 @@ export function actor(e) {
   o.scale.set(e.height, e.height, 1)
   o.position.set(e.x, e.height * 0.5, e.z)
   o.animate = (t) => {
-    const f = e.dead
-      ? 10 + Math.min(2, Math.floor(e.dead * 8))
-      : e.flash > 0 || e.dash > 0
-        ? 9
-        : e.wind > 0
-          ? 8
-          : e.walking
-            ? 4 + (Math.floor(t * 9 + e.seed) % 4)
-            : Math.floor(t * 4 + e.seed) % 4
+    const f =
+      e.frozen > 0 && !e.dead
+        ? 0
+        : e.dead
+          ? 10 + Math.min(2, Math.floor(e.dead * 8))
+          : e.flash > 0 || e.dash > 0
+            ? 9
+            : e.wind > 0
+              ? 8
+              : e.walking
+                ? 4 + (Math.floor(t * 9 + e.seed) % 4)
+                : Math.floor(t * 4 + e.seed) % 4
     o.material.map = frames[f]
     o.material.color.setHex(e.pain > 0 && !e.dead ? 0xff6464 : 0xffffff)
     o.position.set(e.x, e.height * 0.5, e.z)

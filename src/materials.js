@@ -271,7 +271,11 @@ export function lightField(game, lamps) {
     return visibility.smoothstep(0.16, 0.72)
   }
   const muzzle = transmission(cameraPosition)
-  const flash = kick.mul(3.7).mul(muzzle).add(0.29).div(distance.mul(distance).mul(0.08).add(1))
+  const flashColor = uniform(new T.Color())
+  const flash = flashColor
+    .mul(kick.mul(3.7).mul(muzzle))
+    .add(vec3(0.29, 0.21, 0.128))
+    .div(distance.mul(distance).mul(0.08).add(1))
   // Four moving lights prioritize brief explosions and then nearby hostile shots.
   const movers = Array.from({ length: 4 }, () => ({
     pos: uniform(new T.Vector3()),
@@ -292,7 +296,7 @@ export function lightField(game, lamps) {
     .add(moving)
     .add(vec3(...mood.warm).mul(torch))
     .add(vec3(...mood.cold).mul(light.g.pow(2.78)))
-    .add(vec3(1, 0.72, 0.44).mul(flash))
+    .add(flash)
     .mul(light.b.mul(0.65).add(0.35))
     .mul(shade)
     .mul(shadows.shade)
@@ -327,9 +331,9 @@ export function lightField(game, lamps) {
     const flash =
       (kick.value * 3) /
       (1 + 0.08 * ((game.player.x - o.position.x) ** 2 + (game.player.z - o.position.z) ** 2))
-    c.r *= 0.76 + 0.89 * warm + 0.08 * cold + flash
-    c.g *= 0.72 + 0.35 * warm + 0.61 * cold + 0.7 * flash
-    c.b *= 0.8 + 0.06 * warm + 0.98 * cold + 0.5 * flash
+    c.r *= 0.76 + 0.89 * warm + 0.08 * cold + flash * flashColor.value.r
+    c.g *= 0.72 + 0.35 * warm + 0.61 * cold + flash * flashColor.value.g
+    c.b *= 0.8 + 0.06 * warm + 0.98 * cold + flash * flashColor.value.b
     for (const light of movers) {
       const f = 1 / (1 + light.pos.value.distanceToSquared(o.position) * 2.8)
       const glow = light.tint.value
@@ -348,10 +352,16 @@ export function lightField(game, lamps) {
     },
     update(t) {
       shadows.update(t)
+      flashColor.value.setHex(
+        [0xffdbb0, 0xffcb80, 0xff92a5, 0x71eaff, 0x61ff91, 0xff9f40][game.firedWeapon ?? 0],
+      )
       const p = game.player
       const d = (b) => (b.x - p.x) ** 2 + (b.z - p.z) ** 2
-      const incoming = game.shots.filter((b) => !b.friendly).sort((a, b) => d(a) - d(b))
+      const incoming = game.shots
+        .filter((b) => !b.friendly || b.kind === 'star' || b.kind === 'ice' || b.kind === 'coil')
+        .sort((a, b) => d(a) - d(b))
       const blasts = game.parcels.filter((b) => b.dead && game.time - b.blastAt < 0.48)
+      for (const a of game.arcs) incoming.push({ ...a.to, tint: 0x42ff75 })
       incoming.unshift(...game.flashes, ...blasts)
       movers.forEach(({ pos, tint }, i) => {
         const b = incoming[i]

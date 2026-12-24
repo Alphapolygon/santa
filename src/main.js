@@ -6,7 +6,8 @@ import { Campaign, nextFloor } from './campaign.js'
 import { savedFloor, storeFloor } from './checkpoint.js'
 import { clamp } from './game.js'
 import { makeView } from './view.js'
-import { drawHud } from './hud.js'
+import { demoRun } from './demo.js'
+import { drawHud, demoBanner } from './hud.js'
 import { touchControls } from './touch.js'
 
 const world = document.getElementById('world')
@@ -20,6 +21,15 @@ setVolume(options.volume)
 const campaign = new Campaign(playEffect, savedFloor())
 let game = campaign.enter()
 let view = makeView(game)
+let demo = null,
+  menuTime = 0,
+  track = 0
+function nextDemo() {
+  view.dispose()
+  demo = demoRun(track++)
+  hud.dataset.demo = demo.game.level.name
+  view = makeView(demo.game)
+}
 const touch = touchControls(hud, () => game, {
   look,
   menu,
@@ -54,12 +64,14 @@ function start(finger = false, fresh = false) {
   if (game.mode === 'riding') return
   touch.clear()
   touch.enabled = finger
-  if (fresh || game.mode === 'dead' || game.mode === 'won') {
+  if (demo || fresh || game.mode === 'dead' || game.mode === 'won') {
     keys.clear()
     shooting = tap = dragging = false
     view.dispose()
     if (fresh) campaign.reset()
-    game = fresh ? campaign.enter() : campaign.after(game)
+    game = fresh || demo ? campaign.enter() : campaign.after(game)
+    demo = null
+    delete hud.dataset.demo
     view = makeView(game)
     game.say(game.level.name)
     previous = performance.now()
@@ -105,12 +117,17 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Home') game.player.pitch = 0
   if (e.code === 'KeyE') game.use()
   if (e.code === 'Space') tap = true
-  if (e.code === 'Digit1') game.equip(0)
-  if (e.code === 'Digit2' && game.player.gun) game.equip(1)
+  if (/^Digit[1-6]$/.test(e.code)) game.equip(Number(e.code.slice(-1)) - 1)
 })
 window.addEventListener('keyup', (e) => keys.delete(e.code))
 function menu(x, y, finger = false) {
-  if (game.mode === 'ready' && game.stage && Math.abs(x) <= 80 && y > 195 && y < 231) return start(finger, true)
+  if (
+    game.mode === 'ready' &&
+    game.stage &&
+    Math.abs(x) <= 80 &&
+    (demo ? y > 36 && y < 59 : y > 195 && y < 231)
+  )
+    return start(finger, true)
   if (game.mode === 'paused') {
     if (optionPoint(x, y)) {
       setVolume(options.volume)
@@ -132,7 +149,7 @@ hud.addEventListener(
   (e) => {
     if (game.mode !== 'play') return
     e.preventDefault()
-    if (game.player.gun) game.equip(1 - game.player.weapon)
+    if (e.deltaY) game.cycle(Math.sign(e.deltaY))
   },
   { passive: false },
 )
@@ -171,7 +188,11 @@ renderer.setAnimationLoop((ms) => {
   bank += clamp((ms - previous) * 0.001, 0, 0.1)
   previous = ms
   while (bank >= step) {
-    game.step(step, input())
+    if (game.mode === 'ready') {
+      menuTime += step
+      if (!demo && menuTime >= 4) nextDemo()
+      else if (demo && demo.step(step)) nextDemo()
+    } else game.step(step, input())
     tap = false
     bank -= step
   }
@@ -179,8 +200,9 @@ renderer.setAnimationLoop((ms) => {
   const time = ms * 0.001
   view.update(time, hud.width / hud.height)
   renderer.render(view.scene, view.camera)
-  drawHud(g, game, time, touch.enabled)
-  touch.draw(g)
+  drawHud(g, demo?.game ?? game, time, touch.enabled)
+  if (demo) demoBanner(g, demo.game, game, touch.enabled)
+  else touch.draw(g)
   document.getElementById('status').hidden = true
   reveal(game)
   if ((keys.has('Tab') || touch.held('MAP')) && ['play', 'paused'].includes(game.mode)) automap(g, game, time)

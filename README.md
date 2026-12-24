@@ -8,6 +8,8 @@ Santa descends into Frostgate with a brass hand cannon. Find the star key, raise
 
 In Bell Foundry, use the freight platform to reach the upper gallery. In Midnight Vault, defeat the crowned Krampus before boarding the last elevator. Weapons and supplies travel with you. Dying lets you restart the current level with the inventory you brought into it.
 
+Leave the title screen idle for four seconds to watch a silent gameplay demo. Santa plays the opening fights on four floors, picks up their weapons and uses them. Click, tap or press Enter at any time to start or continue your own game. The demo has its own simulation and never saves progress.
+
 ## Campaign
 
 | Floor | Name           | Route                                                            |
@@ -33,7 +35,7 @@ In Bell Foundry, use the freight platform to reach the upper gallery. In Midnigh
 | Aim                                    | Mouse or arrow keys          |
 | Fire                                   | Left button or Space         |
 | Candy cane swipe                       | V or fire with empty weapons |
-| Switch weapons                         | 1 and 2 or mouse wheel       |
+| Switch weapons                         | 1–6 or mouse wheel           |
 | Use doors, secrets and lift            | E                            |
 | View explored rooms                    | Hold Tab                     |
 | Mute effects                           | M                            |
@@ -49,6 +51,21 @@ If pointer capture is unavailable, hold the right mouse button and drag to turn.
 Finishing a floor saves the next floor's starting inventory, kills, secrets and campaign time in this browser. Continue resumes from that entrance. Keys stay on their original floor. Mid-floor progress resets when you reload. To start over, choose New Game or press N on the Continue screen. The previous checkpoint remains until you finish another floor. Winning the last encounter and riding the final lift clears it. If browser storage is disabled, leave the tab open to keep playing.
 
 On a touchscreen, rotate to landscape. Drag on the left to move, pushing farther to sprint. Drag on the right to aim or drag FIRE to aim while shooting. Hold MAP to see the areas you have explored.
+
+## Weapons
+
+Walk over a glowing weapon to pick it up. Your first pickup of each type equips it. Later copies add ammunition, and ammo boxes replenish all weapons you own. Use the number keys, mouse wheel or the touchscreen SWAP button. Pink marks on the explored map show weapons.
+
+| Key | Weapon          | Attack                                                                             | Where to look                                 |
+| --- | --------------- | ---------------------------------------------------------------------------------- | --------------------------------------------- |
+| 1   | Jingle Gun      | Accurate single shots                                                              | Starting weapon                               |
+| 2   | Yuleshot        | Nine pellets in a wide spread                                                      | Frostgate armory and later side rooms         |
+| 3   | Peppermint Mill | Rapid candy rounds that ricochet once                                              | Frostgate central stairs or Chainworks        |
+| 4   | Polar Lance     | Piercing ice shards freeze enemies for 1.6 seconds, briefly slowing the final boss | Bell Foundry freight lift or Glass Bastion    |
+| 5   | Tinsel Coil     | Green lightning arcs to as many as three more visible enemies                      | Candle Crypt east aisle or Black Choir        |
+| 6   | Starfall        | A firework mortar bursts into multicolored sparks and damages nearby enemies       | Winter Garden upper landing or Midnight Vault |
+
+![A Starfall burst in the Winter Garden](docs/starfall.png)
 
 ## Combat and exploration
 
@@ -116,6 +133,7 @@ The published site serves the root of `main` directly. Keep `.nojekyll`, `index.
 The screenshot tool starts a temporary server on the loopback interface and uses an installed Chrome. Captures go into the ignored `shots/` directory.
 
 - `node tools/shot.mjs controls verify` checks sprinting, shooting, pause, resume, and a 4:3 automap view.
+- `node tools/shot.mjs preview demo` waits for automatic play. Use `demoresume` for starting a clean game or `demosave` to check a checkpoint, all six slots and mouse wheel switching.
 - `node tools/shot.mjs reload save` checks inventory after a reload. Use `node tools/shot.mjs restart restart` to verify New Game.
 - `node tools/shot.mjs choir run 53 6 map` shows both keys and the explored route in Black Choir.
 - `node tools/shot.mjs drag drag` exercises right-button aiming without pointer lock.

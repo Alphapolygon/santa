@@ -8,6 +8,7 @@ import { dungeon } from './dungeon.js'
 import { sprite, paint } from './art.js'
 import { pine, pickup } from './decor.js'
 import { chimeRadius } from './attacks.js'
+import { weaponIcon } from './workshop.js'
 import { actor } from './enemies.js'
 
 function cherryBomb() {
@@ -121,6 +122,88 @@ function effects(scene) {
         }
       }
     }
+    // Beaded lightning links, each with a white filament and a green fringe.
+    for (const arc of game.arcs) {
+      const { to, until } = arc,
+        p = game.player
+      // Keep the first bolt anchored to the muzzle while strafing.
+      const from = arc.from.muzzle
+        ? {
+            x: p.x + Math.sin(p.yaw) * 0.68,
+            y: p.eye + p.height - 0.15 + Math.tan(p.pitch) * 0.68,
+            z: p.z - Math.cos(p.yaw) * 0.68,
+          }
+        : arc.from
+      let prev = from
+      const length = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z)
+      const n = Math.min(48, Math.max(4, Math.ceil(length * 3.5)))
+      for (let i = 1; i <= n; i++) {
+        const f = i / n,
+          amp = Math.sin(f * Math.PI) * 0.17,
+          phase = i * 23.45 + Math.floor(game.time * 36)
+        const x = from.x + (to.x - from.x) * f + amp * Math.sin(phase)
+        const y = from.y + (to.y - from.y) * f + amp * Math.cos(phase * 3)
+        const z = from.z + (to.z - from.z) * f + amp * Math.sin(phase * 4)
+        const dx = x - prev.x,
+          dy = y - prev.y,
+          dz = z - prev.z
+        const w = 0.018 + (0.035 * (until - game.time)) / 0.16
+        particle(
+          i % 3 ? 0xacffcd : 0xffffff,
+          x - dx * 0.5,
+          y - dy * 0.5,
+          z - dz * 0.5,
+          w,
+          Math.hypot(dx, dy, dz) + 0.018,
+          Math.atan2(dx, dz),
+          -Math.atan2(dy, Math.hypot(dx, dz)),
+        )
+        particle(i % 4 ? 0x16ff86 : 0xffe958, x, y, z, w * 1.6)
+        prev = { x, y, z }
+      }
+    }
+    for (const e of game.units)
+      if (!e.dead && e.frozen > 0) {
+        const h = game.ground(e)
+        for (let i = 0; i < 18; i++) {
+          const a = i * 2.39 + game.time * 1.6
+          const rise = (i / 18 + game.time * 0.72) % 1
+          particle(
+            i % 2 ? 0xd9ffff : 0x74eaff,
+            e.x + Math.sin(a) * e.radius,
+            h + rise * e.height,
+            e.z + Math.cos(a) * e.radius,
+            0.047,
+            0.16,
+            a,
+            Math.PI / 2,
+          )
+        }
+      }
+    for (const item of game.loot) {
+      if (item.type !== 'weapon' || item.taken) continue
+      const tint = [0xff426a, 0x68f9ff, 0x4eff91, 0xffcb32][item.index - 2]
+      for (let i = 0; i < 16; i++) {
+        const a = (i * Math.PI) / 8 + game.time * 1.55
+        particle(
+          tint,
+          item.x + Math.sin(a) * 0.74,
+          game.ground(item) + 0.065,
+          item.z + Math.cos(a) * 0.74,
+          0.043,
+          0.19,
+          a + Math.PI / 2,
+        )
+        if (i % 4 === 0)
+          particle(
+            0xffffb1,
+            item.x + Math.sin(a) * 0.85,
+            game.ground(item) + 0.15 + ((game.time * 0.72 + i / 16) % 1) * 1.2,
+            item.z + Math.cos(a) * 0.85,
+            0.042,
+          )
+      }
+    }
     for (const b of game.shots) {
       const theta = Math.atan2(b.vx, b.vz)
       const pitch = -Math.atan2(b.vy, Math.hypot(b.vx, b.vz))
@@ -128,6 +211,46 @@ function effects(scene) {
       // converges with the ballistic path before reaching the target.
       if (b.friendly) {
         const age = 2.9 - b.life
+        if (b.kind) {
+          const n = b.kind === 'star' ? 22 : b.kind === 'ice' ? 17 : 9
+          for (let i = 0; i < n; i++) {
+            const lag = i * (b.kind === 'star' ? 0.008 : 0.004)
+            if (lag > age) break
+            const t = 1 - i / n,
+              angle = i * 1.24 + game.time * 23
+            const radius = b.kind === 'ice' ? 0.135 : b.kind === 'star' ? 0.18 : 0.078
+            const x = b.x - lag * b.vx,
+              z = b.z - lag * b.vz
+            const y = b.y - lag * b.vy - 0.18 * Math.max(0, 1 - (age - lag) * 9)
+            const c = b.kind === 'star' ? [0xff4326, 0xffcd28, 0xff478d][i % 3] : b.tint
+            const dx = Math.cos(angle) * radius,
+              dy = Math.sin(angle) * radius
+            particle(
+              i % 2 ? c : 0xfff9d1,
+              x + dx * Math.cos(theta),
+              y + dy,
+              z - dx * Math.sin(theta),
+              0.064 * t,
+              0.16 * t,
+              theta,
+              pitch,
+            )
+            if (b.kind === 'ice')
+              particle(0x169eff, x - dx * Math.cos(theta), y - dy, z + dx * Math.sin(theta), 0.044 * t)
+            if (b.kind === 'mint')
+              particle(
+                0xfffcfa,
+                x + Math.cos(theta) * b.side * 0.16 * lag * 10,
+                y,
+                z - Math.sin(theta) * b.side * 0.16 * lag * 10,
+                0.038 * t,
+              )
+          }
+          if (b.kind === 'star') {
+            particle(0xad1a35, b.x, b.y, b.z, 0.29, 0.58, theta, pitch)
+            particle(0xffdf56, b.x, b.y, b.z, 0.33, 0.13, theta, pitch)
+          }
+        }
         for (let i = 0; i < 6; i++) {
           const lag = 0.0035 * i
           if (lag > age - 0.005) break
@@ -226,7 +349,10 @@ export function makeView(game) {
     scene.add(o)
   }
   for (const item of game.loot) {
-    const o = sprite(pickup(item.type), 0.94, 0.94)
+    const o =
+      item.type === 'weapon'
+        ? sprite(weaponIcon(item.index), 1.85, 1.15)
+        : sprite(pickup(item.type), 0.94, 0.94)
     o.position.set(item.x, 0.12, item.z)
     item.obj = o
     scene.add(o)
@@ -269,6 +395,7 @@ export function makeView(game) {
     }
     for (const e of game.units) {
       lights.tint(e.obj, t)
+      if (e.frozen > 0 && !e.dead) e.obj.material.color.setHex(0x53caff).multiplyScalar(2)
       e.shadow.position.set(e.x, game.ground(e) + 0.018, e.z)
     }
     boxes(t)

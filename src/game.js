@@ -1,15 +1,22 @@
 import { prepareAttack, specialAttack, chargeStep, steer, detonate } from './attacks.js'
 import { makeBalconies } from './balconies.js'
 import { sectors, elevation, cell } from './sectors.js'
-import { levels, TILE, enemies } from './levels.js'
+import {
+  weapons,
+  owns,
+  takeWeapon,
+  restock,
+  reserves,
+  hitMonster,
+  specialImpact,
+  celebrate,
+} from './arsenal.js'
+export { weapons } from './arsenal.js'
+import { levels, TILE, enemies, weaponCaches } from './levels.js'
 
 export const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n))
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
 const grid = cell
-export const weapons = [
-  { name: 'Jingle Gun', delay: 0.17, count: 1, damage: 22, speed: 52, spread: 0.009, tint: 0xffae38 },
-  { name: 'Yuleshot', delay: 0.72, count: 9, damage: 15, speed: 46, spread: 0.135, tint: 0xff6c28 },
-]
 const loot = { h: '+25 health', b: '+50 armor', a: '+30 rounds', k: 'Star key', m: 'Moon key', w: 'Yuleshot' }
 const ease = (a, b, dt) => a + (b - a) * (1 - Math.exp(-dt * 20))
 
@@ -30,6 +37,7 @@ export class Game {
     this.loot = []
     this.shots = []
     this.flashes = []
+    this.arcs = []
     this.sparks = []
     this.marks = []
     this.doors = []
@@ -41,6 +49,7 @@ export class Game {
       armor: 35,
       ammo: 90,
       shells: 0,
+      ...reserves({}),
       weapon: 0,
       vx: 0,
       vz: 0,
@@ -75,6 +84,8 @@ export class Game {
         if (type === 'T') this.props.push({ ...pos, radius: 0.58 })
       }),
     )
+    const [number, col, row] = weaponCaches[stage]
+    this.loot.push({ type: 'weapon', index: number - 1, x: col * TILE, z: row * TILE })
     this.balconies = makeBalconies(this.level)
     for (const deck of this.balconies) {
       const type = deck.type
@@ -216,6 +227,9 @@ export class Game {
       if (item.taken || distance(p, item) > 1.05) continue
       let reward = loot[item.type]
       switch (item.type) {
+        case 'weapon':
+          reward = takeWeapon(this, item.index)
+          break
         case 'h':
           if (p.hp >= 100) continue
           reward = '+' + Math.min(25, 100 - p.hp) + ' HEALTH'
@@ -230,6 +244,8 @@ export class Game {
           reward = (p.ammo < 250 ? '+' + Math.min(30, 250 - p.ammo) + ' ROUNDS   ' : '') + '+4 SHELLS'
           p.ammo = Math.min(250, p.ammo + 30)
           p.shells += 4
+          restock(p)
+          if (this.hasSpecial) reward = 'Ammo for all weapons'
           break
         case 'm':
           p.moon = true
@@ -306,9 +322,23 @@ export class Game {
     }
   }
 
+  get hasSpecial() {
+    return weapons.some((_, i) => i >= 2 && owns(this.player, i))
+  }
+  cycle(direction = 1, loaded = false) {
+    const p = this.player
+    for (let i = 1; i < weapons.length; i++) {
+      const n = (p.weapon + direction * i + weapons.length) % weapons.length
+      if (owns(p, n) && (!loaded || p[weapons[n].slot] > 0)) {
+        this.equip(n)
+        return true
+      }
+    }
+    return false
+  }
   equip(index) {
     const p = this.player
-    if (index === p.weapon || (index === 1 && !p.gun)) return
+    if (index === p.weapon || !owns(p, index)) return
     p.weapon = index
     this.switchedAt = this.time
     this.cool = Math.max(0.16, this.cool)
@@ -317,19 +347,24 @@ export class Game {
   fire() {
     const p = this.player,
       w = weapons[p.weapon]
-    const slot = p.weapon ? 'shells' : 'ammo'
+    const slot = w.slot
     if (!p[slot]) {
-      if (p.gun && p[p.weapon ? 'ammo' : 'shells']) this.equip(1 - p.weapon)
-      else return this.swing()
+      if (!this.cycle(1, true)) return this.swing()
       this.cool = 0.18
       return
     }
-    this.sound(p, p.weapon ? 'blast' : 'cannon', p, p.weapon ? 0.75 : 0.62)
+    this.sound(
+      p,
+      w.sound ?? (p.weapon ? 'blast' : 'cannon'),
+      p,
+      p.weapon === 2 ? 0.33 : p.weapon ? 0.75 : 0.62,
+      w.pitch ?? 1,
+    )
     this.firedAt = this.time
     this.firedWeapon = p.weapon
     p[slot]--
     this.cool = w.delay
-    this.kick = 1
+    this.kick = p.weapon === 2 ? 0.58 : 1
     // Classic vertical aim assist when looking close to the horizon.
     let slope = Math.tan(p.pitch),
       nearest = Infinity
@@ -363,6 +398,11 @@ export class Game {
     for (let i = 0; i < w.count; i++) {
       let offset = w.count === 1 ? 0 : ((i / (w.count - 1)) * 2 - 1) * w.spread
       this.bolt(p, p.eye + p.height, p.yaw + offset, slope + (Math.random() - 0.5) * w.spread, w)
+      const shot = this.shots.at(-1)
+      if (p.weapon >= 2) shot.kind = w.slot
+      if (w.slot === 'ice') shot.pierced = new Set()
+      if (w.slot === 'coil') shot.origin = { muzzle: true }
+      if (w.slot === 'mint') shot.side = p.mint % 2 ? 1 : -1
     }
   }
   bolt(from, y, yaw, slope, w) {
@@ -521,6 +561,7 @@ export class Game {
   projectiles(dt) {
     const p = this.player
     if (this.flashes.length) this.flashes = this.flashes.filter((f) => this.time - f.blastAt < 0.48)
+    if (this.arcs.length) this.arcs = this.arcs.filter((a) => a.until > this.time)
     for (const b of this.shots) {
       if (b.steer > 0) steer(this, b, dt)
       if (b.gravity) b.vy -= b.gravity * dt
@@ -544,6 +585,7 @@ export class Game {
         const point = mark
           ? { x: mark.x + mark.nx * 0.06, y: mark.y + mark.ny * 0.06, z: mark.z + mark.nz * 0.06 }
           : { x: b.x - b.vx * dt, z: b.z - b.vz * dt, y: b.y - b.vy * dt }
+        if (b.friendly && specialImpact(this, b, point, mark)) continue
         this.burst(point, b.tint, b.friendly ? 9 : 18)
         b.life = 0
         continue
@@ -553,6 +595,7 @@ export class Game {
       )
       if (parcel) {
         b.life = 0
+        if (b.kind === 'star') celebrate(this, b, b)
         this.explode(parcel)
         continue
       }
@@ -564,13 +607,13 @@ export class Game {
         for (const e of this.units) {
           if (
             e.dead ||
+            b.pierced?.has(e) ||
             b.y < this.ground(e) - 0.04 ||
             b.y > this.ground(e) + e.height + 0.08 ||
             distance(e, b) > e.radius + 0.1
           )
             continue
-          b.life = 0
-          this.strike(e, b.damage, b)
+          hitMonster(this, b, e)
           break
         }
       } else if (distance(p, b) < p.radius + 0.16 && b.y < this.ground(p) + 1.78) {
@@ -643,6 +686,12 @@ export class Game {
     }
     const p = this.player,
       d = distance(e, p)
+    if (e.frozen > 0) {
+      e.frozen -= dt
+      e.walking = false
+      if (e.frozen <= 0) this.burst({ x: e.x, y: this.ground(e) + 1, z: e.z }, 0x9beaff, 12)
+      return
+    }
     e.cooldown -= dt
     e.pain -= dt
     e.flash -= dt

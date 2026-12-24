@@ -11,7 +11,18 @@ const server = http.createServer(async (req, res) => {
     let content = await fs.readFile(name)
     if (
       name === 'src/main.js' &&
-      ['verify', 'drag', 'advance', 'save', 'restart', 'worker', 'touch'].includes(process.argv[3])
+      [
+        'demo',
+        'demoresume',
+        'demosave',
+        'verify',
+        'drag',
+        'advance',
+        'save',
+        'restart',
+        'worker',
+        'touch',
+      ].includes(process.argv[3])
     )
       content = content.toString() + '\nglobalThis.state=()=>game'
     if (name === 'index.html' && process.argv[3] === 'sprites')
@@ -84,6 +95,59 @@ try {
   )
   await page.waitForSelector('#status[hidden]', { state: 'attached', timeout: 12000 })
   await page.waitForTimeout(700)
+  if (process.argv[3] === 'demosave') {
+    await page.evaluate(() => {
+      Object.assign(state().player, { gun: true, hp: 79, weapon: 5, star: 6, mint: 51, ice: 16, coil: 9 })
+      state().kills = 7
+      state().mode = 'won'
+    })
+    await page.waitForFunction(() => state().saved === true)
+    await page.reload()
+    await page.waitForFunction(() => document.querySelector('#hud').dataset.demo === 'Frostgate', null, {
+      timeout: 35000,
+    })
+    await page.waitForTimeout(1200)
+    await page.mouse.click(576, 40)
+    await page.waitForFunction(() => state().stage === 1 && state().mode === 'play')
+    if (
+      !(await page.evaluate(
+        () =>
+          state().total.kills === 7 &&
+          state().player.hp === 79 &&
+          state().player.weapon === 5 &&
+          state().player.star === 6,
+      ))
+    )
+      throw Error('Checkpoint changed during demo')
+    for (let i = 1; i <= 6; i++) {
+      await page.keyboard.press(String(i))
+      await page.waitForFunction((n) => state().player.weapon === n, i - 1, { timeout: 3500 })
+    }
+    await page.mouse.wheel(0, 100)
+    await page.waitForFunction(() => state().player.weapon === 0)
+    await page.mouse.wheel(0, -100)
+    await page.waitForFunction(() => state().player.weapon === 5)
+    console.log('Continued saved game after demo. Slots 1-6 and both wheel directions passed.')
+    await page.waitForTimeout(450)
+  }
+  if (process.argv[3] === 'demo' || process.argv[3] === 'demoresume') {
+    await page.waitForFunction(() => document.querySelector('#hud').dataset.demo === 'Frostgate', null, {
+      timeout: 35000,
+    })
+    await page.waitForTimeout(4300)
+    if (
+      !(await page.evaluate(() => state().mode === 'ready' && state().time === 0 && state().player.ammo === 90))
+    )
+      throw Error('Demo modified campaign')
+    if (process.argv[3] === 'demoresume') {
+      await page.keyboard.press('Enter')
+      await page.waitForFunction(() => state().mode === 'play' && !document.querySelector('#hud').dataset.demo)
+      await page.waitForTimeout(230)
+      if (!(await page.evaluate(() => state().player.ammo === 90 && state().kills === 0 && state().time < 2)))
+        throw Error('Demo combat carried over')
+    }
+    console.log('Demo isolation passed')
+  }
   if (mobile) {
     await page.touchscreen.tap(400, 248)
     await page.waitForFunction(() => state().mode === 'play')

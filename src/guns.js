@@ -1,3 +1,4 @@
+import { drawSpecial } from './workshop.js'
 import { options } from './options.js'
 import { paint, random } from './art.js'
 
@@ -309,6 +310,7 @@ export function drawGun(g, game, t, baseline) {
       switchBob * 95 +
       cycle * 39,
   )
+  if (p.weapon >= 2) return drawSpecial(g, game, t, x, y - 14)
   const recoil = game.kick * (heavy ? 19 : 10)
   if (game.kick > 0.56 && !options.dim) {
     const flash = flashes[Math.floor(game.time * 80) % flashes.length]
@@ -339,7 +341,7 @@ export function drawGun(g, game, t, baseline) {
     g.fillRect(-4, 58 + hammer, 8, 2)
   }
   g.restore()
-  if (game.firedAt != null && age < 0.78) {
+  if (game.firedAt != null && game.firedWeapon < 2 && age < 0.78) {
     const type = game.firedWeapon
     for (let i = 0; i <= type; i++) {
       const u = (age - (type ? 0.26 : 0.03) - i * 0.065) / (type ? 0.43 : 0.29)

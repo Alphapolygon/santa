@@ -73,9 +73,10 @@ export function automap(g, game, t) {
       ['EXIT', '#52e2b9'],
       ['SECRET', '#bc84df'],
       ['BALCONY', '#e79e5c'],
+      ['WEAPON', '#ff8bdf'],
     ]
     icons.forEach(([label, col], k) => {
-      const y = 54 + 19 * k
+      const y = 46 + 17 * k
       rect(col, c + 12, y, 7, 7)
       if (k === 0 && game.level.moonLock) rect('#d7efff', c + 16, y, 3, 7)
       if (k === 2) rect('#203544', c + 13, y + 1, 5, 5)
@@ -150,7 +151,19 @@ export function automap(g, game, t) {
   for (const item of game.loot) {
     if (item.taken || !game.chart?.[cell(item.z)]?.[cell(item.x)]) continue
     const [x, y] = pos(item)
-    rect(item.type === 'k' ? '#ffcd30' : item.type === 'm' ? '#d7efff' : '#6dc8f6', x - 2, y - 2, 4, 4)
+    rect(
+      item.type === 'weapon' || item.type === 'w'
+        ? '#ff8bdf'
+        : item.type === 'k'
+          ? '#ffcd30'
+          : item.type === 'm'
+            ? '#d7efff'
+            : '#6dc8f6',
+      x - 2,
+      y - 2,
+      4,
+      4,
+    )
   }
   const [x, y] = pos(p)
   for (let i = 0; i < 9; i++) {

@@ -155,6 +155,17 @@ export const levels = [
   blackChoir(),
   midnight(original[2]),
 ]
+// [weapon number on the HUD, column, row]. Each gun is offered twice.
+export const weaponCaches = [
+  [3, 9, 11],
+  [4, 4, 11],
+  [5, 24, 14],
+  [6, 6, 8],
+  [3, 5, 14],
+  [4, 15, 7],
+  [5, 31, 22],
+  [6, 12, 14],
+]
 export const enemies = {
   e: { name: 'Dark elf', hp: 36, height: 1.65, radius: 0.38, speed: 2.4, damage: 8, rate: 1.7 },
   s: { name: 'Frostbite', hp: 68, height: 2.12, radius: 0.52, speed: 1.3, damage: 12, rate: 2.4 },

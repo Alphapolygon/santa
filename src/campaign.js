@@ -1,3 +1,4 @@
+import { reserves } from './arsenal.js'
 import { Game } from './game.js'
 
 // Use the totals at level entry. Reading a finished level twice must never
@@ -20,6 +21,7 @@ export function nextFloor(game) {
       shells: p.gun ? Math.max(8, p.shells) : p.shells,
       gun: p.gun,
       weapon: p.weapon,
+      ...reserves(p),
     },
   }
 }

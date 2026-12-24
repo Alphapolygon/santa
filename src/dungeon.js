@@ -275,6 +275,7 @@ export function dungeon(scene, game) {
     block('iron', lift.x, lift.upper * 0.5, lift.z - TILE / 2 - 0.15, TILE, lift.upper, 0.3)
     lamp(lift.i, lift.j, true)
   }
+  for (const item of game.loot) if (item.type === 'weapon') lamp(item.x / TILE, item.z / TILE, true)
   buildBalconies(game, block, lamps)
   garlands(scene, game)
   const signs = liftSigns(scene, game, block)

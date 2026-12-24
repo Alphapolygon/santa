@@ -1,4 +1,5 @@
 import { options, optionsPanel } from './options.js'
+import { weapons, owns } from './arsenal.js'
 import { drawGun } from './guns.js'
 import { santa } from './santa.js'
 import { paint, random } from './art.js'
@@ -141,12 +142,21 @@ export function drawHud(g, game, t, touch = false) {
     let compact = String(num).length > 4
     letters(g, num, mid + offset, 38, ramp[tint], 2, compact ? 1 : 2, compact ? 1 : 3)
   }
-  counter(-170, p.weapon ? p.shells : p.ammo, 'gold')
+  counter(-170, p[weapons[p.weapon].slot], 'gold')
   counter(-80, p.hp + '%', 'red')
   counter(80, p.armor + '%', 'blue')
   counter(170, game.kills + '/' + game.units.length, 'ivory')
   g.restore()
   if (mode === 'play') {
+    if (game.hasSpecial && !touch) {
+      const offset = 12
+      rect('#100b1bd6', offset - 4, 274, 107, 31)
+      letters(g, weapons[p.weapon].name, offset + 49, 278, ivory, 1, 0, 1)
+      for (let i = 0; i < 6; i++) {
+        rect(i === p.weapon ? '#8f292b' : '#302332', offset + i * 17, 289, 14, 12)
+        letters(g, i + 1, offset + 7 + i * 17, 291, owns(p, i) ? gold : '#705363')
+      }
+    }
     if (game.hurt > 0 && game.hurtFrom !== undefined) {
       const angle = game.hurtFrom - p.yaw
       g.save()
@@ -198,7 +208,7 @@ export function drawHud(g, game, t, touch = false) {
       rect('#28535a', x - 82, 81, 164, 2)
       rect('#fce183', x - size, 81, size * 2, 2)
     }
-    if (game.notice > 0) center(game.message, 51, ivory, 1, 1)
+    if (game.notice > 0) center(game.message, game.demo ? 62 : 51, ivory, 1, 1)
     return
   }
   if (mode === 'riding') {
@@ -267,11 +277,39 @@ export function drawHud(g, game, t, touch = false) {
     mode === 'paused'
       ? touch
         ? 'TAP ARROWS TO ADJUST OPTIONS'
-        : 'TAB MAP   V CANE   M MUTE   1/2 GUNS   F FULLSCREEN'
+        : 'TAB MAP   V CANE   M MUTE   1-6 GUNS   F FULLSCREEN'
       : touch
         ? 'LEFT MOVE    RIGHT AIM    DRAG FIRE TO AIM'
         : 'WASD MOVE   MOUSE AIM   LMB FIRE   SHIFT RUN   E USE',
     281,
     ivory,
   )
+}
+
+// The demo keeps the action and ammunition visible. Menu actions still
+// belong to the untouched campaign, including the saved floor name.
+export function demoBanner(g, game, menu, touch) {
+  const w = g.canvas.width
+  const x = w / 2
+  const compact = w < 540
+  if (!compact) g.drawImage(logo, 9, 7, 125, 34)
+  const label = compact ? 'DEMO' : 'DEMO  /  ' + game.level.name
+  const len = label.length * 7 + 18
+  panel(g, w - len / 2 - 9, 11, len, 21)
+  letters(g, label, w - len / 2 - 9, 18, gold, 1, 1)
+  const text = menu.stage
+    ? compact
+      ? 'CONTINUE'
+      : 'CONTINUE   /   ' + menu.level.name
+    : touch
+      ? 'TAP TO PLAY'
+      : compact
+        ? 'ENTER TO PLAY'
+        : 'CLICK OR ENTER TO PLAY'
+  panel(g, x, 11, text.length * 7 + 24, 22, true)
+  letters(g, text, x, 18, ivory, 1, 1)
+  if (menu.stage) {
+    panel(g, x, 38, 124, 18)
+    letters(g, touch ? 'NEW GAME' : 'NEW GAME  [N]', x, 44, gold, 1, 1)
+  }
 }

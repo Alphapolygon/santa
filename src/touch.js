@@ -40,12 +40,12 @@ export function touchControls(canvas, getGame, actions) {
     const { x, y } = point(e)
     if (game.mode !== 'play') return actions.menu(x - canvas.width / 2, y, true)
     canvas.setPointerCapture(e.pointerId)
-    const button = buttons(canvas.width, game.player.gun).find(
+    const button = buttons(canvas.width, game.player.gun || game.hasSpecial).find(
       ([, cx, cy, r]) => Math.hypot(x - cx, y - cy) < r + 6,
     )
     const action = button?.[0] ?? (x < canvas.width * 0.46 && !touch.stick ? 'move' : 'look')
     if (action === 'PAUSE') return actions.pause()
-    if (action === 'SWAP') return game.equip(1 - game.player.weapon)
+    if (action === 'SWAP') return game.cycle()
     if (action === 'USE') return game.use()
     if (action === 'FIRE') actions.tap()
     if (action === 'CANE' && !game.cool) game.swing()
@@ -85,7 +85,7 @@ export function touchControls(canvas, getGame, actions) {
       g.stroke()
     }
     g.save()
-    for (const [name, x, y, r] of buttons(canvas.width, game.player.gun)) {
+    for (const [name, x, y, r] of buttons(canvas.width, game.player.gun || game.hasSpecial)) {
       circle(x, y, r, touch.held(name))
       letters(g, name, x, y - 3, name === 'FIRE' ? '#ffcd72' : '#fff6d8', 1, 1)
     }
